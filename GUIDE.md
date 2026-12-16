@@ -33,7 +33,8 @@ Studio panel with the gold button below the canvas.
 ## Layers
 
 Layers stack from bottom to top; the top layer is drawn last. Use **Add
-layer** to create one (up to 24), the arrows to reorder, the eye to show or
+layer** to create one (up to 24 on every built-in canvas size; fewer on
+oversized canvases so memory stays safe), the arrows to reorder, the eye to show or
 hide, and the slider to set layer opacity. **Copy** duplicates a layer with
 its artwork. **Merge** combines a layer into the one below it. **Delete**
 removes a layer; the last remaining layer cannot be deleted. Every layer
@@ -50,22 +51,32 @@ hold up to 30 steps. **Fit** returns the whole canvas to the screen.
 Choose **Save** to store the artwork in your gallery on this device. A gold
 dot beside the name means there are unsaved changes. While you draw, ARJO
 Canvas quietly keeps a recovery draft on the device. If the app is closed or
-the device restarts before you save, the gallery offers to restore that
-draft. Drafts never leave the device. In the gallery you can open, duplicate,
-or delete projects; deleting always asks first.
+the device restarts before you save, the gallery shows the draft's name,
+size, layer count, and time, and offers to restore or discard it. Up to two
+recovered drafts are kept, so starting another artwork never silently
+overwrites a recovered one. If a restored draft also exists in your
+gallery, restoring keeps a backup copy of the gallery version first when
+space allows. If device storage is full and a draft cannot be stored, the
+app warns you immediately so you can save or export. Drafts never leave the
+device. In the gallery you can open, duplicate, or delete projects; deleting
+always asks first and can be undone from the message that follows.
 
 ## Importing an image
 
 In the Studio panel, choose **Import image** and pick a PNG, JPG, WebP, or
-GIF up to 25 MB. The image is placed, fitted to the canvas, on its own new
-layer so you can draw over or under it.
+GIF up to 25 MB and at most 8192 pixels per side. The image is placed,
+fitted to the canvas, on its own new layer so you can draw over or under
+it. Importing can be undone like any other action.
 
 ## Exporting
 
 Choose **Export**, then a format and scale. PNG keeps transparency; JPG
 produces a smaller file and fills transparent areas with the paper color.
-Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro. On Windows
-you choose where the exported file is saved.
+Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro, including
+4x for every built-in canvas preset. Extremely large custom canvases may
+have a scale refused when the result would exceed what the device can hold
+in memory; the export dialog explains this and a smaller scale still works.
+On Windows you choose where the exported file is saved.
 
 ## Keyboard shortcuts (Windows)
 
@@ -115,7 +126,9 @@ hostile files.
   longer need separately; very large canvases with many layers use more
   memory.
 - **Saving fails:** device storage may be full. Export your artwork, then
-  delete projects you no longer need from the gallery.
+  delete projects you no longer need from the gallery. The same warning
+  appears if a recovery draft cannot be stored, and a full gallery (60
+  artworks) never deletes an older artwork to make room.
 - **An imported image is rejected:** check that it is a PNG, JPG, WebP, or
   GIF under 25 MB.
 - **A license key is rejected:** re-enter it exactly as issued, including

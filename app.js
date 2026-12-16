@@ -10,6 +10,7 @@
   var KEYS = {
     projects: "arjo-canvas.projects.v1",
     draft: "arjo-canvas.draft.v1",
+    draftBackup: "arjo-canvas.draft-backup.v1",
     settings: "arjo-canvas.settings.v1",
     entitlement: "arjo-canvas.entitlement.v1"
   };
@@ -42,16 +43,28 @@
     } catch (error) { return false; }
   }
   function removeKey(key) {
-    try { window.localStorage.removeItem(key); } catch (error) { /* storage unavailable */ }
+    try { window.localStorage.removeItem(key); return true; }
+    catch (error) { return false; }
   }
 
   /* ---------- State ---------- */
   var settings = Core.sanitizeSettings(readJSON(KEYS.settings));
   var entitlement = Core.sanitizeEntitlement(readJSON(KEYS.entitlement));
   var projects = Core.sanitizeProjectList(readJSON(KEYS.projects));
-  var draft = Core.sanitizeProject(readJSON(KEYS.draft));
+  var drafts = [];
+  [readJSON(KEYS.draft), readJSON(KEYS.draftBackup)].forEach(function (raw) {
+    var parsed = Core.sanitizeProject(raw);
+    if (parsed && !drafts.some(function (d) { return d.id === parsed.id; })) drafts.push(parsed);
+  });
+  var draftWarned = false;
   var current = null;               /* open project metadata */
   var layerCanvases = new Map();    /* layer id -> offscreen canvas */
+  var unreadableLayers = 0;
+  /* Encoded layer pixels, cached per canvas object. Serializing for
+     history/drafts re-encodes only layers whose pixels changed, which
+     keeps long sessions with many layers interactive. */
+  var layerDataCache = new Map();
+  function invalidateLayerData(id) { layerDataCache.delete(id); }
   var history = Core.createHistory(Core.HISTORY_LIMIT);
   var dirty = false;
   var view = "gallery";
@@ -76,18 +89,32 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-  function toast(message, kind) {
+  function toast(message, kind, actionLabel, actionFn) {
     var node = $("toast");
-    node.textContent = message;
+    node.textContent = "";
+    node.appendChild(document.createTextNode(message));
+    if (actionLabel && actionFn) {
+      var action = el("button", "toast-action", actionLabel);
+      action.type = "button";
+      action.addEventListener("click", function () {
+        node.hidden = true;
+        if (toastTimer) { window.clearTimeout(toastTimer); toastTimer = null; }
+        actionFn();
+      });
+      node.appendChild(action);
+    }
     node.className = "toast" + (kind ? " toast-" + kind : "");
     node.hidden = false;
     if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(function () { node.hidden = true; toastTimer = null; }, 3400);
+    toastTimer = window.setTimeout(function () { node.hidden = true; toastTimer = null; },
+      actionLabel ? 9000 : 3400);
   }
   function formatDate(stamp) {
+    var date = new Date(Core.sanitizeTimestamp(stamp, 0));
+    if (Number.isNaN(date.getTime())) return "";
     try {
       return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" })
-        .format(new Date(stamp));
+        .format(date);
     } catch (error) { return ""; }
   }
   function activeLayer() {
@@ -102,6 +129,7 @@
 
   /* ---------- Confirm dialog (promise based, focus managed) ---------- */
   function askConfirm(title, text, yesLabel) {
+    if (confirmResolver) { var previous = confirmResolver; confirmResolver = null; previous(false); }
     return new Promise(function (resolve) {
       confirmResolver = resolve;
       $("confirm-title").textContent = title;
@@ -200,7 +228,18 @@
     $("gallery-empty").hidden = projects.length > 0;
     $("gallery-count").textContent = projects.length === 0 ? "" :
       projects.length + (projects.length === 1 ? " artwork" : " artworks") + " on this device";
+    var draft = drafts[0] || null;
     $("draft-banner").hidden = !draft;
+    if (draft) {
+      $("draft-details").textContent =
+        "\u201C" + draft.name + "\u201D \u00B7 " + draft.width + " x " + draft.height +
+        " \u00B7 " + draft.layers.length + (draft.layers.length === 1 ? " layer" : " layers") +
+        " \u00B7 " + formatDate(draft.updatedAt) +
+        (drafts.length > 1 ? " \u00B7 One more recovered draft is waiting behind this one." : "");
+      var draftThumb = $("draft-thumb");
+      if (draft.thumb) { draftThumb.src = draft.thumb; draftThumb.hidden = false; }
+      else { draftThumb.removeAttribute("src"); draftThumb.hidden = true; }
+    }
     projects.forEach(function (project) {
       var card = el("article", "project-card");
       var thumbButton = el("button", "project-thumb");
@@ -255,10 +294,28 @@
       "\"" + project.name + "\" will be permanently deleted from this device. " +
       "Exported image files are not affected.", "Delete");
     if (!yes) return;
+    var index = projects.findIndex(function (p) { return p.id === id; });
+    var previousProjects = projects.slice();
     projects = projects.filter(function (p) { return p.id !== id; });
-    persistProjects();
+    if (!persistProjects()) {
+      projects = previousProjects;
+      renderGallery();
+      toast("Deleting failed: device storage could not be updated. Nothing was deleted.", "error");
+      return;
+    }
     renderGallery();
-    toast("Deleted \"" + project.name + "\".");
+    toast("Deleted \"" + project.name + "\".", null, "Undo delete", function () {
+      if (projects.some(function (p) { return p.id === project.id; })) return;
+      var before = projects.slice();
+      projects.splice(Math.min(Math.max(index, 0), projects.length), 0, project);
+      if (!persistProjects()) {
+        projects = before;
+        toast("Undo failed: device storage is full.", "error");
+      } else {
+        toast("Restored \"" + project.name + "\".", "success");
+      }
+      renderGallery();
+    });
   }
 
   /* ---------- Project lifecycle ---------- */
@@ -273,11 +330,13 @@
       if (!layer.data) { resolve(c); return; }
       var img = new Image();
       img.onload = function () { c.getContext("2d").drawImage(img, 0, 0); resolve(c); };
-      img.onerror = function () { resolve(c); };
+      img.onerror = function () { unreadableLayers += 1; resolve(c); };
       img.src = layer.data;
     });
   }
   async function adoptProject(project, isDirty) {
+    unreadableLayers = 0;
+    layerDataCache.clear();
     current = project;
     if (!current.activeLayerId) current.activeLayerId = current.layers[current.layers.length - 1].id;
     layerCanvases = new Map();
@@ -298,6 +357,10 @@
     composite();
     showView("editor");
     showHint();
+    if (unreadableLayers > 0) {
+      toast("Warning: " + unreadableLayers + " layer(s) could not be read and appear blank. " +
+        "Do not save over this artwork until you have checked it.", "error");
+    }
   }
   function openProject(id) {
     var project = projects.find(function (p) { return p.id === id; });
@@ -308,7 +371,14 @@
     if (!current) return null;
     current.layers.forEach(function (layer) {
       var c = layerCanvases.get(layer.id);
-      layer.data = c ? c.toDataURL("image/png") : layer.data;
+      if (!c) return;
+      var cached = layerDataCache.get(layer.id);
+      if (cached && cached.canvas === c) {
+        layer.data = cached.data;
+      } else {
+        layer.data = c.toDataURL("image/png");
+        layerDataCache.set(layer.id, { canvas: c, data: layer.data });
+      }
     });
     current.name = Core.sanitizeName($("project-name").value, current.name);
     return JSON.stringify(current);
@@ -327,21 +397,27 @@
   }
   function saveProject() {
     if (!current) return false;
+    var isNew = !projects.some(function (p) { return p.id === current.id; });
+    if (isNew && projects.length >= Core.MAX_PROJECTS) {
+      toast("Your gallery is full (" + Core.MAX_PROJECTS + " artworks). " +
+        "Export this artwork, delete one you no longer need, then save again.", "error");
+      return false;
+    }
     current.updatedAt = Date.now();
     current.thumb = makeThumbnail();
     var snapshot = Core.sanitizeProject(JSON.parse(serializeProject()));
     var index = projects.findIndex(function (p) { return p.id === snapshot.id; });
-    var previous = index >= 0 ? projects[index] : null;
+    var previousProjects = projects.slice();
     if (index >= 0) projects[index] = snapshot; else projects.unshift(snapshot);
     projects = Core.sanitizeProjectList(projects);
     if (!persistProjects()) {
-      if (previous) projects[index] = previous;
-      else projects = projects.filter(function (p) { return p.id !== snapshot.id; });
+      projects = previousProjects;
       toast("Saving failed: device storage is full. Export this artwork, then free some space.", "error");
       return false;
     }
     current = Core.sanitizeProject(JSON.parse(JSON.stringify(snapshot)));
-    draft = null; removeKey(KEYS.draft);
+    drafts = drafts.filter(function (d) { return d.id !== current.id; });
+    persistDrafts();
     setDirty(false);
     toast("Saved \"" + current.name + "\" to your gallery.", "success");
     return true;
@@ -351,22 +427,49 @@
     $("dirty-dot").hidden = !value;
     if (value) scheduleDraft();
   }
+  function persistDrafts() {
+    var ok = drafts[0] ? writeJSON(KEYS.draft, drafts[0]) : removeKey(KEYS.draft);
+    var okBackup = drafts[1] ? writeJSON(KEYS.draftBackup, drafts[1]) : removeKey(KEYS.draftBackup);
+    return ok && okBackup;
+  }
+  function writeDraft() {
+    if (!current || !dirty) return;
+    var snapshot = serializeProject();
+    if (!snapshot) return;
+    var parsed = Core.sanitizeProject(JSON.parse(snapshot));
+    if (!parsed) return;
+    parsed.updatedAt = Date.now();
+    var existing = drafts.findIndex(function (d) { return d.id === parsed.id; });
+    if (existing >= 0) {
+      drafts[existing] = parsed;
+    } else if (drafts.length < 2) {
+      drafts.push(parsed);
+    } else {
+      /* Both recovery slots hold other artworks. Never silently overwrite
+         one of them; tell the user this artwork needs a manual save. */
+      if (!draftWarned) {
+        draftWarned = true;
+        toast("Two recovered drafts are already waiting, so this artwork cannot be " +
+          "auto-protected. Save it to your gallery to keep it safe.", "error");
+      }
+      return;
+    }
+    if (!persistDrafts() && !draftWarned) {
+      draftWarned = true;
+      toast("Recovery draft could not be stored: device storage is full. " +
+        "Save or export this artwork now, then free some space.", "error");
+    }
+  }
   function scheduleDraft() {
     if (draftTimer) window.clearTimeout(draftTimer);
     draftTimer = window.setTimeout(function () {
       draftTimer = null;
-      if (current && dirty) {
-        var snapshot = serializeProject();
-        if (snapshot) writeJSON(KEYS.draft, JSON.parse(snapshot));
-      }
+      writeDraft();
     }, 700);
   }
   function flushDraft() {
     if (draftTimer) { window.clearTimeout(draftTimer); draftTimer = null; }
-    if (current && dirty) {
-      var snapshot = serializeProject();
-      if (snapshot) writeJSON(KEYS.draft, JSON.parse(snapshot));
-    }
+    writeDraft();
   }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") flushDraft();
@@ -383,6 +486,7 @@
     var project = Core.sanitizeProject(JSON.parse(snapshot));
     if (!project) return;
     var keepDirty = dirty;
+    unreadableLayers = 0;
     current = project;
     layerCanvases = new Map();
     for (var i = 0; i < current.layers.length; i += 1) {
@@ -462,6 +566,7 @@
     applyTransform();
   }
   function zoomBy(factor, centerX, centerY) {
+    if (!Number.isFinite(factor) || factor <= 0) return;
     var rect = stage.getBoundingClientRect();
     var cx = centerX === undefined ? rect.width / 2 : centerX;
     var cy = centerY === undefined ? rect.height / 2 : centerY;
@@ -640,15 +745,24 @@
       row.appendChild(actions);
       list.appendChild(row);
     });
-    $("btn-add-layer").disabled = current.layers.length >= Core.MAX_LAYERS;
+    $("btn-add-layer").disabled =
+      current.layers.length >= Core.maxLayersForCanvas(current.width, current.height);
   }
   function markChanged(withHistory) {
     setDirty(true);
     if (withHistory) pushHistory();
   }
+  function layerLimit() {
+    return current ? Core.maxLayersForCanvas(current.width, current.height) : Core.MAX_LAYERS;
+  }
+  function layerLimitMessage() {
+    return "Layer limit reached (" + layerLimit() + " for a " + current.width + " x " +
+      current.height + " canvas) so drawing stays smooth and memory stays safe.";
+  }
   function addLayerUI() {
+    if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
     var result = Core.addLayer(current.layers);
-    if (!result) { toast("Layer limit reached (" + Core.MAX_LAYERS + ") for smooth performance."); return; }
+    if (!result) { toast(layerLimitMessage()); return; }
     current.layers = result.layers;
     layerCanvases.set(result.layer.id, blankLayerCanvas(current.width, current.height));
     current.activeLayerId = result.layer.id;
@@ -661,8 +775,9 @@
     renderLayers(); composite(); markChanged(true);
   }
   function duplicateLayerUI(id) {
+    if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
     var result = Core.duplicateLayer(current.layers, id);
-    if (!result) { toast("Layer limit reached (" + Core.MAX_LAYERS + ")."); return; }
+    if (!result) { toast(layerLimitMessage()); return; }
     current.layers = result.layers;
     var copy = blankLayerCanvas(current.width, current.height);
     var source = layerCanvases.get(id);
@@ -683,6 +798,7 @@
       sctx.globalAlpha = removed.opacity;
       sctx.drawImage(removedCanvas, 0, 0);
       sctx.restore();
+      invalidateLayerData(result.survivor.id);
     }
     current.layers = result.layers;
     layerCanvases.delete(id);
@@ -701,6 +817,7 @@
     if (!next) return;
     current.layers = next;
     layerCanvases.delete(id);
+    invalidateLayerData(id);
     if (current.activeLayerId === id) current.activeLayerId = next[next.length - 1].id;
     renderLayers(); composite(); markChanged(true);
   }
@@ -713,6 +830,7 @@
 
   function canvasPoint(event) {
     var rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: 0, y: 0 };
     return {
       x: (event.clientX - rect.left) / rect.width * current.width,
       y: (event.clientY - rect.top) / rect.height * current.height
@@ -750,6 +868,7 @@
       tctx.stroke();
     }
     tctx.restore();
+    invalidateLayerData(layer.id);
     composite();
   }
   function spray(point) {
@@ -776,6 +895,7 @@
       }
     });
     tctx.restore();
+    invalidateLayerData(layer.id);
     composite();
   }
   function stopAirbrushLoop() {
@@ -835,6 +955,7 @@
       { r: rgb.r, g: rgb.g, b: rgb.b, a: Math.round(settings.brushOpacity * 255) }, 40);
     if (changed > 0) {
       tctx.putImageData(image, 0, 0);
+      invalidateLayerData(layer.id);
       composite();
       markChanged(true);
     } else {
@@ -869,10 +990,9 @@
     var point = canvasPoint(event);
     stroke.moved = true;
     if (stroke.tool === "pan") {
-      transform.x += event.movementX || 0;
-      transform.y += event.movementY || 0;
-      /* movementX is unreliable for touch; fall back to delta tracking. */
-      if (!event.movementX && stroke.clientLast) {
+      /* Client-coordinate deltas only: movementX/Y is missing on touch
+         and mixing the two double-counted vertical pans. */
+      if (stroke.clientLast) {
         transform.x += event.clientX - stroke.clientLast.x;
         transform.y += event.clientY - stroke.clientLast.y;
       }
@@ -899,11 +1019,26 @@
     var finished = stroke;
     stroke = null;
     previewCtx.clearRect(0, 0, current.width, current.height);
-    if (!commit) { composite(); return; }
+    if (!commit) {
+      /* Interrupted by a pinch or pointer cancel. Brush pixels are already
+         on the layer, so record them: undoable, dirty, and draft-protected
+         instead of silently present but unrecorded. Shape previews are
+         simply discarded. */
+      if (["pen", "marker", "eraser", "airbrush"].indexOf(finished.tool) >= 0) {
+        composite();
+        markChanged(true);
+      } else {
+        composite();
+      }
+      return;
+    }
     if (SHAPE_TOOLS.indexOf(finished.tool) >= 0) {
       var layer = activeLayer();
       var target = layerCanvases.get(layer.id);
-      if (target) drawShape(target.getContext("2d"), finished.tool, finished.start, finished.last, true);
+      if (target) {
+        drawShape(target.getContext("2d"), finished.tool, finished.start, finished.last, true);
+        invalidateLayerData(layer.id);
+      }
       markChanged(true);
     } else if (finished.tool !== "pan") {
       markChanged(true);
@@ -973,15 +1108,19 @@
   function importImage(file) {
     var check = Core.validateImportFile(file);
     if (!check.ok) { toast(check.reason, "error"); return; }
+    if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
     var url = URL.createObjectURL(file);
     var img = new Image();
     img.onload = function () {
       URL.revokeObjectURL(url);
+      var dimensions = Core.validateImportDimensions(img.naturalWidth, img.naturalHeight);
+      if (!dimensions.ok) { toast(dimensions.reason, "error"); return; }
+      var fit = Core.fitRect(img.naturalWidth, img.naturalHeight, current.width, current.height);
+      if (!fit) { toast("That image could not be placed on this canvas.", "error"); return; }
       var result = Core.addLayer(current.layers, "Imported image");
-      if (!result) { toast("Layer limit reached (" + Core.MAX_LAYERS + ")."); return; }
+      if (!result) { toast(layerLimitMessage()); return; }
       current.layers = result.layers;
       var layerCanvas = blankLayerCanvas(current.width, current.height);
-      var fit = Core.fitRect(img.naturalWidth, img.naturalHeight, current.width, current.height);
       layerCanvas.getContext("2d").drawImage(img, fit.x, fit.y, fit.width, fit.height);
       layerCanvases.set(result.layer.id, layerCanvas);
       current.activeLayerId = result.layer.id;
@@ -998,7 +1137,9 @@
     var size = Core.exportSize(current.width, current.height, scale, entitlement.pro);
     if (!size) return null;
     var out = blankLayerCanvas(size.width, size.height);
+    if (out.width !== size.width || out.height !== size.height) return null;
     var octx = out.getContext("2d");
+    if (!octx) return null;
     octx.imageSmoothingEnabled = true;
     octx.imageSmoothingQuality = "high";
     var paper = Core.PAPER_COLORS[current.paper];
@@ -1043,7 +1184,8 @@
     var built = buildExportCanvas(format, scale);
     if (!built) {
       $("export-message").textContent =
-        "Export at this scale is part of Pro. Open the Pro page from the gallery to activate it.";
+        "That export could not be prepared: the scale may be part of Pro, or the " +
+        "result is too large for this device. Try a smaller scale.";
       return;
     }
     var mime = format === "jpeg" ? "image/jpeg" : "image/png";
@@ -1149,19 +1291,50 @@
       $("new-name").value = "";
       adoptProject(project, true);
     });
-    $("btn-restore-draft").addEventListener("click", function () {
-      if (!draft) return;
-      var restored = draft;
-      draft = null;
-      adoptProject(restored, true);
+    $("btn-restore-draft").addEventListener("click", async function () {
+      var restored = drafts[0];
+      if (!restored) return;
+      var galleryVersion = projects.find(function (p) { return p.id === restored.id; });
+      if (galleryVersion) {
+        var proceed = await askConfirm("Restore over the gallery version?",
+          "\"" + restored.name + "\" also exists in your gallery. Restoring opens the " +
+          "recovered draft; saving it will replace the gallery version. A backup copy " +
+          "of the gallery version will be kept first when space allows.",
+          "Restore draft");
+        if (!proceed) return;
+        if (projects.length < Core.MAX_PROJECTS) {
+          var backup = Core.sanitizeProject(JSON.parse(JSON.stringify(galleryVersion)));
+          backup.id = Core.makeId("project");
+          backup.name = Core.sanitizeName(galleryVersion.name + " (backup before restore)");
+          backup.createdAt = Date.now(); backup.updatedAt = Date.now();
+          var beforeBackup = projects.slice();
+          projects.unshift(backup);
+          if (!persistProjects()) {
+            projects = beforeBackup;
+            var withoutBackup = await askConfirm("Backup could not be stored",
+              "Device storage is full, so no backup copy could be kept. Restore the " +
+              "draft anyway? Saving it will replace the gallery version.",
+              "Restore without backup");
+            if (!withoutBackup) return;
+          } else {
+            toast("Kept a backup copy of the gallery version.", "success");
+          }
+        }
+      }
+      /* The draft stays in its recovery slot until it is saved or
+         discarded, so a crash during restore loses nothing. */
+      adoptProject(Core.sanitizeProject(JSON.parse(JSON.stringify(restored))), true);
       toast("Draft restored. Save it to keep it in your gallery.");
     });
     $("btn-discard-draft").addEventListener("click", async function () {
+      var target = drafts[0];
+      if (!target) return;
       var yes = await askConfirm("Discard the recovered draft?",
-        "The unsaved draft will be permanently removed from this device.", "Discard draft");
+        "\"" + target.name + "\" (" + target.width + " x " + target.height + ") will be " +
+        "permanently removed from this device.", "Discard draft");
       if (!yes) return;
-      draft = null;
-      removeKey(KEYS.draft);
+      drafts = drafts.filter(function (d) { return d.id !== target.id; });
+      persistDrafts();
       renderGallery();
     });
     document.querySelectorAll("[data-open-guide]").forEach(function (button) {
@@ -1219,7 +1392,10 @@
         "All artwork on \"" + layer.name + "\" will be removed. You can undo this.", "Clear layer");
       if (!yes) return;
       var target = layerCanvases.get(layer.id);
-      if (target) target.getContext("2d").clearRect(0, 0, current.width, current.height);
+      if (target) {
+        target.getContext("2d").clearRect(0, 0, current.width, current.height);
+        invalidateLayerData(layer.id);
+      }
       composite();
       markChanged(true);
     });
@@ -1240,8 +1416,14 @@
         message.classList.remove("ok");
         return;
       }
-      entitlement = { pro: true, key: check.key, activatedAt: Date.now() };
-      writeJSON(KEYS.entitlement, entitlement);
+      var nextEntitlement = { pro: true, key: check.key, activatedAt: Date.now() };
+      if (!writeJSON(KEYS.entitlement, nextEntitlement)) {
+        message.textContent = "Pro could not be stored on this device because storage " +
+          "is full. Free some space and enter the key again; it remains valid.";
+        message.classList.remove("ok");
+        return;
+      }
+      entitlement = nextEntitlement;
       $("license-input").value = "";
       renderPro();
       message.textContent = "Pro is active on this device. Thank you for supporting A.R.J.";
@@ -1294,6 +1476,7 @@
         dirty: dirty,
         pro: entitlement.pro,
         projectCount: projects.length,
+        draftCount: drafts.length,
         current: current ? {
           name: current.name, width: current.width, height: current.height,
           layers: current.layers.length, activeLayerId: current.activeLayerId

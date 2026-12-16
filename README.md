@@ -25,8 +25,12 @@ Official channel: https://github.com/ARJ-CODEX
   one-tap fit; canvas presets from 512 x 512 to poster size; glossy black,
   deep crimson, dark gold, warm parchment, or transparent paper.
 - **Gallery** — projects are stored only on the device, with thumbnails,
-  duplicate, and delete. A crash-safe recovery draft is kept while you draw.
-- **Import** — place a PNG, JPG, WebP, or GIF image (up to 25 MB) on its own
+  duplicate, and delete with undo. Up to two crash-safe recovery drafts are
+  kept while you draw, shown with a preview before restore, and a backup
+  copy is kept when a restored draft would replace a gallery version.
+  Storage-full failures are always reported, never silent.
+- **Import** — place a PNG, JPG, WebP, or GIF image (up to 25 MB, at most
+  8192 px per side) on its own
   layer and draw over or under it.
 - **Export** — PNG with transparency or JPG, at 0.5x, 1x, and 2x free;
   3x and 4x with Pro.

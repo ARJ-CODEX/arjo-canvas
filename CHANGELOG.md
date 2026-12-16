@@ -3,6 +3,26 @@
 All notable changes to ARJO Canvas are recorded here. The format follows
 Keep a Changelog, and versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Recovery drafts: preview before restore, two protected draft slots so a
+  second artwork never silently overwrites a recovered draft, backup copy
+  when a restored draft would replace a gallery version, and an immediate
+  warning when storage is full instead of a silent failure.
+- Saving into a full gallery no longer risks dropping the oldest artwork;
+  failed saves and deletes roll back cleanly, and project delete can be
+  undone. License activation no longer reports success when the
+  entitlement cannot be stored.
+- Poster preset now exports at Pro 4x; invalid export sizes, timestamps,
+  import dimensions, and brush pressure values are handled safely.
+- Pan no longer double-counts vertical movement; a stroke interrupted by
+  pinch zoom or pointer cancel is recorded for undo and draft recovery.
+- Layer and history memory caps scale with canvas size; the offline shell
+  updates in the background instead of serving the first cached version
+  forever; tool labels are larger and easier to read.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added

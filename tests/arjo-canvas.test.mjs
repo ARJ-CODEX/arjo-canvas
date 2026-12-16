@@ -454,3 +454,44 @@ test("no fake payment, wallet, or card collection anywhere", () => {
   }
   assert.ok(read("index.html").includes("never asks for card or"));
 });
+
+/* ---------- Verification fixes: storage, restore, calculations ---------- */
+test("export, fit, timestamp, and pressure edge cases are safe", () => {
+  assert.equal(Core.exportSize(Number.NaN, 100, 1, true), null);
+  assert.equal(Core.exportSize(-100, 100, 1, true), null);
+  assert.deepEqual(Core.exportSize(1240, 1754, 4, true),
+    { width: 4960, height: 7016, scale: 4 }, "poster preset exports at Pro 4x");
+  assert.equal(Core.fitRect(0, 0, 100, 100), null);
+  assert.equal(Core.validateImportDimensions(30000, 30000).ok, false);
+  assert.equal(Core.validateImportDimensions(4000, 3000).ok, true);
+  const project = Core.sanitizeProject({ width: 100, height: 100, layers: [{}],
+    createdAt: 1e20, updatedAt: null });
+  assert.ok(project.createdAt <= 4102444800000 && project.updatedAt >= 0);
+  assert.equal(Core.brushDynamics("pen", 20, 1, 5).size, 20);
+  assert.equal(Core.maxLayersForCanvas(1240, 1754), Core.MAX_LAYERS);
+  assert.ok(Core.maxLayersForCanvas(4096, 4096) < Core.MAX_LAYERS);
+});
+
+test("history drops oldest steps under the byte cap", () => {
+  const history = Core.createHistory(30, 3000);
+  for (let i = 0; i < 10; i += 1) history.push("x".repeat(1000) + i);
+  assert.ok(history.size() <= 4);
+  assert.ok(history.canUndo());
+});
+
+test("draft safety, delete undo, and quota warnings are wired", () => {
+  const app = read("app.js");
+  for (const marker of ["draftBackup", "Undo delete", "Recovery draft could not be stored",
+    "backup before restore", "gallery is full", "validateImportDimensions",
+    "maxLayersForCanvas"]) {
+    assert.ok(app.includes(marker), marker);
+  }
+  const html = read("index.html");
+  assert.ok(html.includes("draft-details") && html.includes("draft-thumb"));
+  const sw = read("sw.js");
+  assert.ok(sw.includes("arjo-canvas-shell-v2"));
+  assert.ok(sw.includes("Stale-while-revalidate"));
+  const css = read("style.css");
+  assert.ok(css.includes("font-size: 0.8rem"), "readable tool labels");
+  assert.ok(!css.includes("font-size: 0.66rem"));
+});

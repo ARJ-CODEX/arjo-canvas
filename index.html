@@ -50,7 +50,11 @@
       </div>
 
       <div id="draft-banner" class="banner" hidden>
-        <p><strong>Unsaved work recovered.</strong> A draft from your last session was kept safely on this device.</p>
+        <img id="draft-thumb" class="draft-thumb" alt="" hidden>
+        <div>
+          <p><strong>Unsaved work recovered.</strong> A draft from your last session was kept safely on this device.</p>
+          <p id="draft-details" class="muted small"></p>
+        </div>
         <div class="banner-actions">
           <button type="button" id="btn-restore-draft" class="btn btn-primary">Restore draft</button>
           <button type="button" id="btn-discard-draft" class="btn btn-ghost">Discard</button>

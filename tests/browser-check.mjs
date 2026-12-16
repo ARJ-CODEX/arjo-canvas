@@ -126,6 +126,15 @@ async function setViewport(width, height, mobile) {
   await sleep(350);
 }
 const state = () => evaluate("window.ARJOCanvasApp.getState()");
+async function waitForApp() {
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      if (await evaluate("Boolean(window.ARJOCanvasApp)")) return;
+    } catch { /* navigation in progress */ }
+    await sleep(250);
+  }
+  throw new Error("App did not start after reload.");
+}
 
 try {
   await send("Page.enable");
@@ -139,7 +148,8 @@ try {
   }
   await setViewport(1440, 1000, false);
   await send("Page.navigate", { url: `http://127.0.0.1:${port}/index.html` });
-  await sleep(1200);
+  await waitForApp();
+  await sleep(400);
 
   check(await evaluate("document.title.includes('ARJO Canvas')"), "page title");
   check((await state()).view === "gallery", "starts in gallery");
@@ -320,7 +330,7 @@ try {
   check(exportSummary.includes("2048 x 2048"), `export summary (${exportSummary})`);
   await evaluate("document.getElementById('btn-export').click()");
   let downloaded = [];
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < 60; i += 1) {
     await sleep(250);
     downloaded = fs.readdirSync(downloads).filter((name) => !name.endsWith(".crdownload"));
     if (downloaded.length > 0) break;
@@ -394,13 +404,158 @@ try {
     return true;
   })()`);
   await send("Page.reload");
-  await sleep(1100);
+  await waitForApp();
+  await sleep(400);
   check(await evaluate("window.__pwned === undefined"), "hostile project name does not execute");
   check(await evaluate("document.querySelectorAll('.project-card img').length <= 1"),
     "hostile markup not injected into gallery");
   await evaluate("localStorage.clear(); true");
   await send("Page.reload");
   await sleep(1100);
+
+
+  /* ---------- Draft preview, two-slot protection, quota, delete undo ---------- */
+  await evaluate(`(() => {
+    const make = (id, name, w, h) => ({
+      format: 'arjo-canvas-project', id, name, width: w, height: h, paper: 'black',
+      layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, data: null },
+               { id: 'layer-2', name: 'Layer 2', visible: true, opacity: 1, data: null }],
+      activeLayerId: 'layer-2', createdAt: Date.now() - 60000, updatedAt: Date.now() - 30000
+    });
+    localStorage.setItem('arjo-canvas.draft.v1',
+      JSON.stringify(make('project-draft-a', 'Recovered Sketch', 960, 1280)));
+    localStorage.setItem('arjo-canvas.draft-backup.v1',
+      JSON.stringify(make('project-draft-b', 'Second Draft', 512, 512)));
+    return true;
+  })()`);
+  await send("Page.reload");
+  await waitForApp();
+  await sleep(400);
+  check(await evaluate("!document.getElementById('draft-banner').hidden"),
+    "draft banner shows after reload");
+  const draftDetails = await evaluate("document.getElementById('draft-details').textContent");
+  check(draftDetails.includes("Recovered Sketch") && draftDetails.includes("960 x 1280") &&
+    draftDetails.includes("2 layers"), `draft preview details (${draftDetails})`);
+  check((await state()).draftCount === 2, "two recovered drafts protected");
+  await screenshot("screenshot-draft-desktop.png");
+  await evaluate("document.getElementById('btn-restore-draft').click()");
+  await sleep(700);
+  check((await state()).view === "editor" && (await state()).current.name === "Recovered Sketch",
+    "draft restored into editor");
+  await evaluate(`window.__draw = (points, pressure = 0.7) => {
+    const stage = document.getElementById('stage');
+    const rect = document.getElementById('canvas').getBoundingClientRect();
+    const fire = (type, [fx, fy]) => stage.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerId: 9, pointerType: 'pen', isPrimary: true, pressure,
+      clientX: rect.left + fx * rect.width, clientY: rect.top + fy * rect.height
+    }));
+    fire('pointerdown', points[0]);
+    for (const point of points.slice(1)) fire('pointermove', point);
+    fire('pointerup', points[points.length - 1]);
+    return true;
+  }; true`);
+  await evaluate("window.__draw([[0.2,0.3],[0.5,0.5],[0.8,0.35]])");
+  await sleep(1100); /* draft debounce */
+  check((await state()).draftCount === 2,
+    "editing restored draft does not overwrite the second recovered draft");
+  await evaluate("document.getElementById('btn-editor-back').click()");
+  await sleep(400);
+  await evaluate("document.getElementById('btn-confirm-yes').click()");
+  await sleep(500);
+  check((await state()).view === "gallery", "left restored draft for gallery");
+  await evaluate("document.getElementById('btn-discard-draft').click()");
+  await sleep(350);
+  await evaluate("document.getElementById('btn-confirm-yes').click()");
+  await sleep(450);
+  const secondDetails = await evaluate("document.getElementById('draft-details').textContent");
+  check(secondDetails.includes("Second Draft"),
+    `second draft surfaces after first is discarded (${secondDetails})`);
+  await evaluate("document.getElementById('btn-discard-draft').click()");
+  await sleep(350);
+  await evaluate("document.getElementById('btn-confirm-yes').click()");
+  await sleep(450);
+  check(await evaluate("document.getElementById('draft-banner').hidden"),
+    "draft banner clears when no drafts remain");
+
+  /* Quota failure while drafting must warn, never fail silently. */
+  await evaluate("document.getElementById('btn-new-artwork').click()");
+  await evaluate(`(() => {
+    document.getElementById('new-name').value = 'Quota Study';
+    document.getElementById('new-size').value = 'small';
+    document.getElementById('new-project-form').requestSubmit();
+    return true;
+  })()`);
+  await sleep(700);
+  await evaluate(`(() => {
+    window.__realSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (String(key).includes('draft')) throw new DOMException('full', 'QuotaExceededError');
+      return window.__realSetItem.call(this, key, value);
+    };
+    return true;
+  })()`);
+  await evaluate("window.__draw([[0.2,0.5],[0.8,0.5]])");
+  await sleep(1200);
+  const quotaToast = await evaluate("document.getElementById('toast').textContent");
+  check(quotaToast.includes("Recovery draft could not be stored"),
+    `draft quota failure warns (${quotaToast})`);
+  await evaluate("Storage.prototype.setItem = window.__realSetItem; true");
+  await evaluate("document.getElementById('btn-save').click()");
+  await sleep(500);
+  check((await state()).dirty === false, "save still works after draft quota failure");
+  await evaluate("document.getElementById('btn-editor-back').click()");
+  await sleep(500);
+
+  /* Project delete can be undone. */
+  const cardsBefore = await evaluate("document.querySelectorAll('.project-card').length");
+  await evaluate(`(() => {
+    const buttons = document.querySelectorAll('.project-card .project-actions .btn');
+    buttons[buttons.length - 1].click();
+    return true;
+  })()`);
+  await sleep(400);
+  await evaluate("document.getElementById('btn-confirm-yes').click()");
+  await sleep(500);
+  check(await evaluate("document.querySelectorAll('.project-card').length") === cardsBefore - 1,
+    "project deleted after confirmation");
+  check(await evaluate("Boolean(document.querySelector('#toast .toast-action'))"),
+    "delete offers undo");
+  await evaluate("document.querySelector('#toast .toast-action').click()");
+  await sleep(500);
+  check(await evaluate("document.querySelectorAll('.project-card').length") === cardsBefore,
+    "undo restores deleted project");
+
+  /* Long-session stress: many layers and strokes stay interactive. */
+  await evaluate("document.querySelector('.project-card .btn-primary').click()");
+  await sleep(700);
+  const stress = await evaluate(`(() => {
+    const started = performance.now();
+    for (let i = 0; i < 8; i += 1) document.getElementById('btn-add-layer').click();
+    for (let strokeIndex = 0; strokeIndex < 60; strokeIndex += 1) {
+      const points = [];
+      for (let i = 0; i <= 20; i += 1) {
+        const t = i / 20;
+        points.push([0.1 + 0.8 * t, 0.15 + 0.7 * ((strokeIndex % 10) / 10) + 0.03 * Math.sin(t * 9)]);
+      }
+      window.__draw(points);
+    }
+    return {
+      ms: performance.now() - started,
+      heapMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1
+    };
+  })()`);
+  console.log(`stress long session: ${Math.round(stress.ms)} ms, heap ${stress.heapMb} MB`);
+  check(stress.ms < 20000, `long session stays interactive (${Math.round(stress.ms)} ms)`);
+  check((await state()).current.layers >= 9, "stress layers created");
+  check((await state()).canUndo === true, "stress session remains undoable");
+  await evaluate("document.getElementById('btn-save').click()");
+  await sleep(900);
+  await evaluate("document.getElementById('btn-editor-back').click()");
+  await sleep(500);
+  await evaluate("localStorage.clear(); true");
+  await send("Page.reload");
+  await waitForApp();
+  await sleep(400);
 
   /* ---------- Phone layout ---------- */
   await setViewport(390, 844, true);

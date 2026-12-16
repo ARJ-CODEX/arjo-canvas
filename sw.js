@@ -2,7 +2,7 @@
    Caches only the app package. User artwork is never cached, stored, or
    transmitted by this worker. Missing binary icons never block install. */
 "use strict";
-var CACHE = "arjo-canvas-shell-v1";
+var CACHE = "arjo-canvas-shell-v2";
 var SHELL = [
   "./",
   "index.html",
@@ -49,11 +49,21 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then(function (cached) {
-      if (cached) return cached;
-      return fetch(request).catch(function () {
+      /* Stale-while-revalidate: instant offline start, and a newer app
+         shell replaces the cached copy in the background instead of the
+         first cached version being served forever. */
+      var network = fetch(request).then(function (response) {
+        if (response && response.ok) {
+          var copy = response.clone();
+          caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
+        }
+        return response;
+      }).catch(function () {
+        if (cached) return cached;
         if (request.mode === "navigate") return caches.match("index.html");
         throw new Error("Offline and not cached.");
       });
+      return cached || network;
     })
   );
 });

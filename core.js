@@ -12,6 +12,16 @@
   var MAX_NAME_LENGTH = 80;
   var MAX_IMPORT_BYTES = 25 * 1024 * 1024;
   var HISTORY_LIMIT = 30;
+  var MAX_IMPORT_SIDE = 8192;
+  var MAX_IMPORT_PIXELS = 33554432;
+  var MAX_EXPORT_SIDE = 8192;
+  /* Covers every built-in preset at 4x, including the poster preset. */
+  var MAX_EXPORT_PIXELS = 36000000;
+  /* Total layer pixels kept in memory; every built-in preset still
+     allows the full 24 layers, only oversized stored canvases are capped. */
+  var LAYER_PIXEL_BUDGET = 67108864;
+  var HISTORY_MAX_BYTES = 48 * 1024 * 1024;
+  var MAX_TIMESTAMP = 4102444800000; /* 2100-01-01 UTC */
 
   var TOOLS = ["pen", "marker", "airbrush", "eraser", "fill", "line",
     "rectangle", "ellipse", "triangle", "picker", "pan"];
@@ -46,6 +56,13 @@
     var n = Number(value);
     if (!Number.isFinite(n)) return min;
     return Math.min(max, Math.max(min, n));
+  }
+  function sanitizeTimestamp(value, fallback) {
+    var n = typeof value === "number" ? value : NaN;
+    if (!Number.isFinite(n) || n < 0 || n > MAX_TIMESTAMP) {
+      return typeof fallback === "number" && Number.isFinite(fallback) ? fallback : Date.now();
+    }
+    return Math.round(n);
   }
   function isPlainObject(v) {
     return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -116,6 +133,12 @@
     return CANVAS_PRESETS[0];
   }
 
+  function maxLayersForCanvas(width, height) {
+    var size = validateCanvasSize(width, height);
+    if (!size) return 1;
+    var byBudget = Math.floor(LAYER_PIXEL_BUDGET / (size.width * size.height));
+    return Math.max(1, Math.min(MAX_LAYERS, byBudget));
+  }
   var idCounter = 0;
   function makeId(prefix, now) {
     idCounter += 1;
@@ -194,8 +217,8 @@
     for (var j = 0; j < layers.length; j += 1) {
       if (layers[j].id === raw.activeLayerId) active = layers[j].id;
     }
-    var created = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now();
-    var updated = Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : created;
+    var created = sanitizeTimestamp(raw.createdAt);
+    var updated = sanitizeTimestamp(raw.updatedAt, created);
     return {
       format: "arjo-canvas-project",
       version: 1,
@@ -318,6 +341,8 @@
     ];
   }
   function fitRect(srcW, srcH, dstW, dstH) {
+    var dims = [srcW, srcH, dstW, dstH].map(Number);
+    if (dims.some(function (n) { return !Number.isFinite(n) || n <= 0; })) return null;
     var scale = Math.min(dstW / srcW, dstH / srcH);
     var width = Math.round(srcW * scale), height = Math.round(srcH * scale);
     return {
@@ -378,14 +403,24 @@
   }
 
   /* Undo/redo history of serialized snapshots, capped and clone-safe. */
-  function createHistory(limit) {
+  function createHistory(limit, maxBytes) {
     var cap = Math.max(2, Math.min(100, limit || HISTORY_LIMIT));
+    var byteCap = Math.max(1024, maxBytes || HISTORY_MAX_BYTES);
     var entries = [], cursor = -1;
+    function totalBytes() {
+      return entries.reduce(function (sum, entry) {
+        return sum + (typeof entry === "string" ? entry.length : 0);
+      }, 0);
+    }
     return {
       push: function (snapshot) {
         entries = entries.slice(0, cursor + 1);
         entries.push(snapshot);
         if (entries.length > cap) entries.splice(0, entries.length - cap);
+        /* Large canvases serialize to megabytes per step; drop the oldest
+           steps rather than exhausting memory. Always keep two entries so
+           the latest action stays undoable. */
+        while (entries.length > 2 && totalBytes() > byteCap) entries.shift();
         cursor = entries.length - 1;
         return entries.length;
       },
@@ -409,13 +444,26 @@
   function exportSize(width, height, scale, isPro) {
     var allowed = isPro ? FREE_EXPORT_SCALES.concat(PRO_EXPORT_SCALES) : FREE_EXPORT_SCALES;
     var s = Number(scale);
+    var sourceW = Number(width), sourceH = Number(height);
     if (allowed.indexOf(s) < 0) return null;
-    var size = validateCanvasSize(Math.round(width * s), Math.round(height * s));
-    if (size) return { width: size.width, height: size.height, scale: s };
-    /* Large canvases may exceed the side ceiling when scaled; clamp. */
-    var w = Math.round(width * s), h = Math.round(height * s);
-    if (w > 8192 || h > 8192 || w * h > 33554432) return null;
+    if (!Number.isFinite(sourceW) || !Number.isFinite(sourceH) ||
+        sourceW <= 0 || sourceH <= 0) return null;
+    var w = Math.max(1, Math.round(sourceW * s));
+    var h = Math.max(1, Math.round(sourceH * s));
+    if (w > MAX_EXPORT_SIDE || h > MAX_EXPORT_SIDE || w * h > MAX_EXPORT_PIXELS) return null;
     return { width: w, height: h, scale: s };
+  }
+  function validateImportDimensions(width, height) {
+    var w = Number(width), h = Number(height);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+      return { ok: false, reason: "That image has no readable dimensions." };
+    }
+    if (w > MAX_IMPORT_SIDE || h > MAX_IMPORT_SIDE || w * h > MAX_IMPORT_PIXELS) {
+      return { ok: false,
+        reason: "That image is too large in pixels for this device. " +
+          "Resize it to at most 8192 px per side and import it again." };
+    }
+    return { ok: true, reason: "" };
   }
   function exportFileName(projectName, format, scale) {
     var base = sanitizeName(projectName, "arjo-canvas")
@@ -442,12 +490,15 @@
     var size = clamp(baseSize, 1, 200);
     var opacity = clamp(baseOpacity, 0.02, 1);
     var p = Number(pressure);
-    var hasPressure = Number.isFinite(p) && p > 0 && p <= 1;
+    var hasPressure = Number.isFinite(p) && p > 0;
+    if (hasPressure) p = Math.min(1, p);
+    var pressureFactor = hasPressure ? 0.55 + 0.45 * p : 1;
     if (tool === "marker") {
-      return { size: size * 1.6, opacity: Math.min(opacity, 0.55), flow: 0.5 };
+      return { size: size * 1.6 * (hasPressure ? 0.7 + 0.3 * p : 1),
+        opacity: Math.min(opacity, 0.55) * pressureFactor, flow: 0.5 };
     }
     if (tool === "airbrush") {
-      return { size: size * 2.4, opacity: opacity * 0.5, flow: 0.35 };
+      return { size: size * 2.4, opacity: opacity * 0.5 * pressureFactor, flow: 0.35 };
     }
     if (hasPressure && (tool === "pen" || tool === "eraser")) {
       return {
@@ -518,7 +569,9 @@
     return {
       pro: true,
       key: check.key,
-      activatedAt: Number.isFinite(Number(raw.activatedAt)) ? Number(raw.activatedAt) : null
+      activatedAt: typeof raw.activatedAt === "number" &&
+        Number.isFinite(raw.activatedAt) && raw.activatedAt >= 0 &&
+        raw.activatedAt <= MAX_TIMESTAMP ? Math.round(raw.activatedAt) : null
     };
   }
   function hasEntitlement(entitlement, feature) {
@@ -547,6 +600,8 @@
     MAX_LAYERS: MAX_LAYERS,
     MAX_PROJECTS: MAX_PROJECTS,
     MAX_IMPORT_BYTES: MAX_IMPORT_BYTES,
+    MAX_IMPORT_SIDE: MAX_IMPORT_SIDE,
+    MAX_EXPORT_PIXELS: MAX_EXPORT_PIXELS,
     HISTORY_LIMIT: HISTORY_LIMIT,
     TOOLS: TOOLS,
     SYMMETRY_MODES: SYMMETRY_MODES,
@@ -566,6 +621,8 @@
     colorWithAlpha: colorWithAlpha,
     contrastRatio: contrastRatio,
     validateCanvasSize: validateCanvasSize,
+    maxLayersForCanvas: maxLayersForCanvas,
+    sanitizeTimestamp: sanitizeTimestamp,
     presetById: presetById,
     makeId: makeId,
     isValidId: isValidId,
@@ -589,6 +646,7 @@
     exportSize: exportSize,
     exportFileName: exportFileName,
     validateImportFile: validateImportFile,
+    validateImportDimensions: validateImportDimensions,
     brushDynamics: brushDynamics,
     smoothPoint: smoothPoint,
     validateLicenseKey: validateLicenseKey,
