@@ -12,8 +12,11 @@
     draft: "arjo-canvas.draft.v1",
     draftBackup: "arjo-canvas.draft-backup.v1",
     settings: "arjo-canvas.settings.v1",
-    entitlement: "arjo-canvas.entitlement.v1"
+    entitlement: "arjo-canvas.entitlement.v1",
+    projectsCorrupt: "arjo-canvas.projects-corrupt.v1",
+    draftCorrupt: "arjo-canvas.draft-corrupt.v1"
   };
+  var corruptNotice = null;
   var TOOLS = [
     { id: "pen", label: "Pen", glyph: "\u270E", key: "b" },
     { id: "marker", label: "Marker", glyph: "\u25AC", key: "m" },
@@ -30,11 +33,26 @@
   var SHAPE_TOOLS = ["line", "rectangle", "ellipse", "triangle"];
 
   /* ---------- Safe storage ---------- */
-  function readJSON(key) {
+  function preserveCorrupt(corruptKey, raw) {
+    /* Never silently destroy unreadable saved data: keep the raw copy under
+       a separate key so a later save cannot overwrite the only copy. */
     try {
-      var raw = window.localStorage.getItem(key);
+      if (!window.localStorage.getItem(corruptKey)) {
+        window.localStorage.setItem(corruptKey, raw);
+      }
+    } catch (error) { /* storage already failing */ }
+    corruptNotice = "Some saved data could not be read. A backup copy was kept " +
+      "on this device; nothing readable was changed.";
+  }
+  function readJSON(key, corruptKey) {
+    var raw = null;
+    try {
+      raw = window.localStorage.getItem(key);
       return raw ? JSON.parse(raw) : null;
-    } catch (error) { return null; }
+    } catch (error) {
+      if (raw && corruptKey) preserveCorrupt(corruptKey, raw);
+      return null;
+    }
   }
   function writeJSON(key, value) {
     try {
@@ -50,10 +68,25 @@
   /* ---------- State ---------- */
   var settings = Core.sanitizeSettings(readJSON(KEYS.settings));
   var entitlement = Core.sanitizeEntitlement(readJSON(KEYS.entitlement));
-  var projects = Core.sanitizeProjectList(readJSON(KEYS.projects));
+  var rawProjects = readJSON(KEYS.projects, KEYS.projectsCorrupt);
+  var projects = Core.sanitizeProjectList(rawProjects);
+  if (rawProjects !== null &&
+      (!Array.isArray(rawProjects) || projects.length !== rawProjects.length)) {
+    try {
+      var rawProjectsText = window.localStorage.getItem(KEYS.projects);
+      if (rawProjectsText) preserveCorrupt(KEYS.projectsCorrupt, rawProjectsText);
+    } catch (error) { /* ignore */ }
+  }
   var drafts = [];
-  [readJSON(KEYS.draft), readJSON(KEYS.draftBackup)].forEach(function (raw) {
+  [[KEYS.draft], [KEYS.draftBackup]].forEach(function (pair) {
+    var raw = readJSON(pair[0], KEYS.draftCorrupt);
     var parsed = Core.sanitizeProject(raw);
+    if (raw !== null && !parsed) {
+      try {
+        var rawText = window.localStorage.getItem(pair[0]);
+        if (rawText) preserveCorrupt(KEYS.draftCorrupt, rawText);
+      } catch (error) { /* ignore */ }
+    }
     if (parsed && !drafts.some(function (d) { return d.id === parsed.id; })) drafts.push(parsed);
   });
   var draftWarned = false;
@@ -126,6 +159,37 @@
   }
   function persistSettings() { writeJSON(KEYS.settings, settings); }
   function persistProjects() { return writeJSON(KEYS.projects, projects); }
+  /* Multi-tab safety: another tab may have saved while this tab was open.
+     Re-read the gallery before every mutation so this tab's stale in-memory
+     list can never silently overwrite artworks saved elsewhere. */
+  function refreshProjectsFromStorage() {
+    var raw = readJSON(KEYS.projects, KEYS.projectsCorrupt);
+    /* Unreadable/absent storage must never wipe a gallery this tab can see. */
+    if (!Array.isArray(raw)) return projects;
+    projects = Core.sanitizeProjectList(raw);
+    return projects;
+  }
+  window.addEventListener("storage", function (event) {
+    if (event.key === KEYS.projects) {
+      projects = Core.sanitizeProjectList(readJSON(KEYS.projects, KEYS.projectsCorrupt));
+      if (view === "gallery") renderGallery();
+      toast("Your gallery was updated in another tab. The latest version is shown here.");
+    } else if (event.key === KEYS.draft || event.key === KEYS.draftBackup) {
+      if (!dirty) {
+        drafts = [];
+        [KEYS.draft, KEYS.draftBackup].forEach(function (key) {
+          var parsed = Core.sanitizeProject(readJSON(key, KEYS.draftCorrupt));
+          if (parsed && !drafts.some(function (d) { return d.id === parsed.id; })) drafts.push(parsed);
+        });
+        if (view === "gallery") renderGallery();
+      } else {
+        toast("A recovery draft changed in another tab. Save this artwork to keep both versions safe.", "error");
+      }
+    } else if (event.key === KEYS.entitlement) {
+      entitlement = Core.sanitizeEntitlement(readJSON(KEYS.entitlement));
+      renderPro();
+    }
+  });
 
   /* ---------- Confirm dialog (promise based, focus managed) ---------- */
   function askConfirm(title, text, yesLabel) {
@@ -275,6 +339,7 @@
     });
   }
   function duplicateProject(id) {
+    refreshProjectsFromStorage();
     var source = projects.find(function (p) { return p.id === id; });
     if (!source) return;
     if (projects.length >= Core.MAX_PROJECTS) { toast("Gallery is full. Delete a project first."); return; }
@@ -294,6 +359,7 @@
       "\"" + project.name + "\" will be permanently deleted from this device. " +
       "Exported image files are not affected.", "Delete");
     if (!yes) return;
+    refreshProjectsFromStorage();
     var index = projects.findIndex(function (p) { return p.id === id; });
     var previousProjects = projects.slice();
     projects = projects.filter(function (p) { return p.id !== id; });
@@ -397,6 +463,7 @@
   }
   function saveProject() {
     if (!current) return false;
+    refreshProjectsFromStorage();
     var isNew = !projects.some(function (p) { return p.id === current.id; });
     if (isNew && projects.length >= Core.MAX_PROJECTS) {
       toast("Your gallery is full (" + Core.MAX_PROJECTS + " artworks). " +
@@ -1269,6 +1336,7 @@
     $("reduced-motion").checked = settings.reducedMotion;
     document.body.classList.toggle("reduced-motion", settings.reducedMotion);
     renderGallery();
+    if (corruptNotice) toast(corruptNotice, "error");
 
     $("btn-new-artwork").addEventListener("click", function () {
       $("new-project-form").hidden = false;
@@ -1302,6 +1370,15 @@
           "of the gallery version will be kept first when space allows.",
           "Restore draft");
         if (!proceed) return;
+        refreshProjectsFromStorage();
+        if (projects.length >= Core.MAX_PROJECTS) {
+          var withoutRoom = await askConfirm("No room for a backup copy",
+            "Your gallery is full, so no backup copy of the gallery version can " +
+            "be kept. Restore the draft anyway? Saving it will replace the " +
+            "gallery version. Export the gallery version first if you need it.",
+            "Restore without backup");
+          if (!withoutRoom) return;
+        }
         if (projects.length < Core.MAX_PROJECTS) {
           var backup = Core.sanitizeProject(JSON.parse(JSON.stringify(galleryVersion)));
           backup.id = Core.makeId("project");
@@ -1333,8 +1410,12 @@
         "\"" + target.name + "\" (" + target.width + " x " + target.height + ") will be " +
         "permanently removed from this device.", "Discard draft");
       if (!yes) return;
+      var beforeDiscard = drafts.slice();
       drafts = drafts.filter(function (d) { return d.id !== target.id; });
-      persistDrafts();
+      if (!persistDrafts()) {
+        drafts = beforeDiscard;
+        toast("Discarding failed: device storage could not be updated. The draft was kept.", "error");
+      }
       renderGallery();
     });
     document.querySelectorAll("[data-open-guide]").forEach(function (button) {

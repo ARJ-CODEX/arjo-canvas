@@ -1,11 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
+
+
 All notable changes to ARJO Canvas are recorded here. The format follows
 Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
 ### Fixed
+
+- Multi-tab safety: gallery changes from another tab are picked up live and
+  re-read before saving, duplicating, deleting, or restoring, so a stale tab
+  cannot overwrite newer artworks. Unreadable saved data is preserved under
+  a backup key instead of being silently overwritten. Restoring a draft into
+  a full gallery now asks before proceeding without a backup copy, and a
+  failed draft discard keeps the draft. Tool and layer labels are larger.
 
 - Recovery drafts: preview before restore, two protected draft slots so a
   second artwork never silently overwrites a recovered draft, backup copy

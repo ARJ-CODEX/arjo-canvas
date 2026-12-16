@@ -492,6 +492,8 @@ test("draft safety, delete undo, and quota warnings are wired", () => {
   assert.ok(sw.includes("arjo-canvas-shell-v2"));
   assert.ok(sw.includes("Stale-while-revalidate"));
   const css = read("style.css");
-  assert.ok(css.includes("font-size: 0.8rem"), "readable tool labels");
+  assert.ok(css.includes("font-size: 0.85rem"), "readable tool labels");
+  assert.ok(!/font-size: 0\.[0-7]/.test(css), "no tiny fonts");
+  for (const marker of ["preserveCorrupt", "refreshProjectsFromStorage", '"storage"', "No room for a backup copy", "Discarding failed"]) assert.ok(app.includes(marker), marker);
   assert.ok(!css.includes("font-size: 0.66rem"));
 });
