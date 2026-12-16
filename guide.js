@@ -1,0 +1,119 @@
+/* ARJO Canvas in-app guide content by A.R.J.
+   Structured data only; app.js renders it with textContent so no markup
+   from this file can ever be injected as HTML. */
+(function (global) {
+  "use strict";
+  var sections = [
+    {
+      heading: "Getting started",
+      paragraphs: [
+        "ARJO Canvas is an offline drawing and design app for Android and Windows by A.R.J. There is no account, no advertising, and no network requirement: your artwork is stored only on your device.",
+        "From the gallery, choose New artwork, give it a name, pick a canvas size and paper, then choose Create and draw. The editor opens immediately with the pen ready."
+      ]
+    },
+    {
+      heading: "Tools",
+      table: {
+        head: ["Tool", "What it does"],
+        rows: [
+          ["Pen", "Smooth pressure-aware line. With a stylus, pressure changes size and opacity."],
+          ["Marker", "Wide, translucent stroke for shading and highlighting."],
+          ["Airbrush", "Soft spray that builds up gradually. Hold still to deepen the color."],
+          ["Eraser", "Removes paint from the active layer only."],
+          ["Fill", "Flood-fills the tapped area of the active layer with the current color."],
+          ["Line, Rectangle, Ellipse, Triangle", "Drag to place a shape. Turn on Fill shapes in the Studio panel to fill it."],
+          ["Picker", "Tap any point on the canvas to adopt its color."],
+          ["Pan", "Drag to move the canvas. You can also pinch with two fingers, or use the + and minus buttons."]
+        ]
+      },
+      paragraphs: [
+        "Brush size and opacity are in the Studio panel. On a phone, open the Studio panel with the gold button below the canvas."
+      ]
+    },
+    {
+      heading: "Layers",
+      paragraphs: [
+        "Layers stack from bottom to top; the top layer is drawn last. Use Add layer to create one, the arrows to reorder, the eye to show or hide, and the slider to set layer opacity.",
+        "Copy duplicates a layer with its artwork. Merge down combines a layer into the one below it. Delete removes a layer; the last remaining layer cannot be deleted. Every layer action can be undone."
+      ]
+    },
+    {
+      heading: "Symmetry and assists",
+      paragraphs: [
+        "Vertical, horizontal, and four-way mirror symmetry are free and work with every brush and shape. Radial 8-way symmetry is part of Pro.",
+        "Undo and redo hold up to 30 steps. Zoom with pinch, the mouse wheel, or the toolbar buttons; Fit returns the whole canvas to the screen."
+      ]
+    },
+    {
+      heading: "Saving, drafts, and your gallery",
+      paragraphs: [
+        "Choose Save to store the artwork in your gallery on this device. A gold dot beside the name means there are unsaved changes.",
+        "While you draw, ARJO Canvas quietly keeps a recovery draft on the device. If the app is closed or the device restarts before you save, the gallery offers to restore that draft. Drafts never leave the device.",
+        "In the gallery you can open, duplicate, or delete projects. Deleting always asks first."
+      ]
+    },
+    {
+      heading: "Importing an image",
+      paragraphs: [
+        "In the Studio panel, choose Import image and pick a PNG, JPG, WebP, or GIF up to 25 MB. The image is placed, fitted to the canvas, on its own new layer so you can draw over or under it."
+      ]
+    },
+    {
+      heading: "Exporting",
+      paragraphs: [
+        "Choose Export, then a format and scale. PNG keeps transparency; JPG produces a smaller file and fills transparent areas with the paper color. Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro."
+      ]
+    },
+    {
+      heading: "Keyboard shortcuts (Windows)",
+      table: {
+        head: ["Shortcut", "Action"],
+        rows: [
+          ["B / M / A / E", "Pen, marker, airbrush, eraser"],
+          ["G / I / H", "Fill, picker, pan"],
+          ["L / R / O / T", "Line, rectangle, ellipse, triangle"],
+          ["[ and ]", "Smaller and larger brush"],
+          ["Control Z / Control Shift Z", "Undo and redo"],
+          ["Control S", "Save"],
+          ["Escape", "Close the open panel or dialog, or go back"]
+        ]
+      }
+    },
+    {
+      heading: "Pro",
+      paragraphs: [
+        "The free version is complete for everyday drawing: every brush, layers, four-way symmetry, shapes, fill, import, gallery, and export up to 2x. Pro adds radial symmetry, 3x and 4x export, saved palettes, and priority support.",
+        "Pro licenses are issued by A.R.J through the official channel at github.com/ARJ-CODEX. Payment is never taken inside the app. Enter your license key on the Pro page to activate it on this device."
+      ]
+    },
+    {
+      heading: "Data safety and privacy",
+      paragraphs: [
+        "Artwork, drafts, settings, and your license entitlement are stored locally on your device. Nothing is uploaded, tracked, or shared. Removing the app or clearing its storage deletes this local data, so export important artwork as PNG or JPG files.",
+        "Imported project data is validated before use, and text is always rendered as plain text, which protects the app from malformed or hostile files."
+      ]
+    },
+    {
+      heading: "Troubleshooting",
+      paragraphs: [
+        "If drawing feels slow, reduce the canvas size or merge layers you no longer need separately; very large canvases with many layers use more memory.",
+        "If saving fails, the device storage may be full. Export your artwork, then delete projects you no longer need from the gallery.",
+        "If an imported image is rejected, check that it is a PNG, JPG, WebP, or GIF under 25 MB.",
+        "If a license key is rejected, re-enter it exactly as issued, including every group of characters. Keys are not case-sensitive."
+      ]
+    },
+    {
+      heading: "Accessibility",
+      paragraphs: [
+        "Every control has a label and a touch target of at least 44 pixels. The app follows your reduced-motion setting and also offers a Reduce motion switch in the Studio panel. All tools work with touch, mouse, and stylus; no feature requires pressure or a specific pointer type."
+      ]
+    },
+    {
+      heading: "About",
+      paragraphs: [
+        "ARJO Canvas 1.0.0. Copyright A.R.J. All rights reserved. Official channel: github.com/ARJ-CODEX."
+      ]
+    }
+  ];
+  global.ARJOCanvasGuide = sections;
+})(typeof window !== "undefined" ? window : globalThis);

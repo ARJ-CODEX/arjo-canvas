@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8f021c">
+<meta name="description" content="ARJO Canvas by A.R.J: offline digital drawing and design for Android and Windows. Layers, brushes, symmetry, shapes, and export, free and complete.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>ARJO Canvas — Drawing and Design by A.R.J</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div id="app">
+
+  <!-- ======================= Gallery ======================= -->
+  <section id="view-gallery" class="view" aria-labelledby="gallery-title">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="icon.svg" alt="" width="44" height="44">
+        <div>
+          <p class="brand-name">ARJO <span>Canvas</span></p>
+          <p class="brand-sub">Drawing and design by A.R.J</p>
+        </div>
+      </div>
+      <nav class="topbar-actions" aria-label="Main">
+        <button type="button" class="btn btn-ghost" data-open-guide>Guide</button>
+        <button type="button" class="btn btn-gold" data-open-pro>Pro</button>
+      </nav>
+    </header>
+
+    <main id="main" class="gallery-main">
+      <div class="hero">
+        <div class="hero-copy">
+          <h1 id="gallery-title">Draw freely. Every core tool is free.</h1>
+          <p>Layers, pressure-aware brushes, symmetry, shapes, flood fill, image import,
+             and high-resolution export — offline, with no ads and no account.</p>
+          <button type="button" id="btn-new-artwork" class="btn btn-primary btn-large">New artwork</button>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <span class="hero-stroke stroke-a"></span>
+          <span class="hero-stroke stroke-b"></span>
+          <span class="hero-stroke stroke-c"></span>
+          <span class="hero-dot"></span>
+        </div>
+      </div>
+
+      <div id="draft-banner" class="banner" hidden>
+        <p><strong>Unsaved work recovered.</strong> A draft from your last session was kept safely on this device.</p>
+        <div class="banner-actions">
+          <button type="button" id="btn-restore-draft" class="btn btn-primary">Restore draft</button>
+          <button type="button" id="btn-discard-draft" class="btn btn-ghost">Discard</button>
+        </div>
+      </div>
+
+      <form id="new-project-form" class="panel new-project" hidden>
+        <h2>New artwork</h2>
+        <label class="field">Name
+          <input id="new-name" type="text" maxlength="80" autocomplete="off" placeholder="Untitled artwork">
+        </label>
+        <label class="field">Canvas size
+          <select id="new-size"></select>
+        </label>
+        <label class="field">Paper
+          <select id="new-paper">
+            <option value="black">Glossy black</option>
+            <option value="crimson">Deep crimson</option>
+            <option value="parchment">Warm parchment</option>
+            <option value="gold">Dark gold</option>
+            <option value="transparent">Transparent</option>
+          </select>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Create and draw</button>
+          <button type="button" id="btn-cancel-new" class="btn btn-ghost">Cancel</button>
+        </div>
+      </form>
+
+      <div class="gallery-head">
+        <h2>Your gallery</h2>
+        <p id="gallery-count" class="muted" role="status"></p>
+      </div>
+      <div id="project-grid" class="project-grid"></div>
+      <div id="gallery-empty" class="empty-state" hidden>
+        <p class="empty-title">No artwork yet</p>
+        <p>Create your first canvas. It is stored only on this device and works fully offline.</p>
+      </div>
+
+      <footer class="footer">
+        <p>ARJO Canvas 1.0.0 · Copyright A.R.J. All rights reserved.</p>
+        <p><a href="https://github.com/ARJ-CODEX" rel="noopener noreferrer">github.com/ARJ-CODEX</a></p>
+      </footer>
+    </main>
+  </section>
+
+  <!-- ======================= Editor ======================= -->
+  <section id="view-editor" class="view editor" aria-labelledby="editor-title" hidden>
+    <h2 id="editor-title" class="visually-hidden">Canvas editor</h2>
+    <header class="editor-bar">
+      <button type="button" id="btn-editor-back" class="btn btn-ghost btn-icon" aria-label="Back to gallery">
+        <span aria-hidden="true">&#8592;</span><span class="btn-label">Gallery</span>
+      </button>
+      <input id="project-name" class="project-name" type="text" maxlength="80"
+             aria-label="Artwork name" autocomplete="off">
+      <span id="dirty-dot" class="dirty-dot" title="Unsaved changes" aria-label="Unsaved changes" hidden></span>
+      <div class="editor-bar-actions">
+        <button type="button" id="btn-undo" class="btn btn-ghost btn-icon" aria-label="Undo (Control Z)">&#8630;</button>
+        <button type="button" id="btn-redo" class="btn btn-ghost btn-icon" aria-label="Redo (Control Shift Z)">&#8631;</button>
+        <button type="button" id="btn-save" class="btn btn-gold">Save</button>
+        <button type="button" id="btn-export-open" class="btn btn-primary">Export</button>
+      </div>
+    </header>
+
+    <div class="editor-body">
+      <nav class="toolbar" aria-label="Drawing tools">
+        <div id="tool-list" class="tool-list" role="group" aria-label="Tools"></div>
+        <div class="toolbar-foot">
+          <button type="button" id="btn-zoom-out" class="btn btn-ghost btn-icon" aria-label="Zoom out">&#8722;</button>
+          <button type="button" id="btn-zoom-fit" class="btn btn-ghost zoom-label" aria-label="Fit canvas to screen">Fit</button>
+          <button type="button" id="btn-zoom-in" class="btn btn-ghost btn-icon" aria-label="Zoom in">+</button>
+        </div>
+      </nav>
+
+      <div id="stage" class="stage">
+        <div id="stage-inner" class="stage-inner">
+          <canvas id="canvas" aria-label="Drawing canvas. Use the tools to draw. Keyboard shortcuts are listed in the guide."></canvas>
+          <canvas id="canvas-preview" aria-hidden="true"></canvas>
+        </div>
+        <p id="stage-hint" class="stage-hint">Pick a tool and draw. Pinch or use + and &#8722; to zoom.</p>
+      </div>
+
+      <aside id="inspector" class="inspector" aria-label="Brush, color, and layers">
+        <div class="inspector-head">
+          <h3>Studio</h3>
+          <button type="button" id="btn-inspector-close" class="btn btn-ghost btn-icon only-mobile" aria-label="Close studio panel">&#10005;</button>
+        </div>
+
+        <section class="inspector-section" aria-labelledby="brush-heading">
+          <h4 id="brush-heading">Brush</h4>
+          <label class="field">Size <span id="brush-size-value" class="field-value"></span>
+            <input id="brush-size" type="range" min="1" max="200" step="1">
+          </label>
+          <label class="field">Opacity <span id="brush-opacity-value" class="field-value"></span>
+            <input id="brush-opacity" type="range" min="5" max="100" step="1">
+          </label>
+          <div class="brush-preview-row">
+            <span id="brush-preview" class="brush-preview" aria-hidden="true"></span>
+            <span id="active-tool-label" class="muted"></span>
+          </div>
+        </section>
+
+        <section class="inspector-section" aria-labelledby="color-heading">
+          <h4 id="color-heading">Color</h4>
+          <div class="color-row">
+            <input id="color-input" type="color" aria-label="Choose a custom color">
+            <span id="color-hex" class="color-hex"></span>
+          </div>
+          <div id="palette" class="palette" role="group" aria-label="Color palette"></div>
+          <p class="muted small">Recent colors</p>
+          <div id="recent-colors" class="palette palette-recent" role="group" aria-label="Recent colors"></div>
+        </section>
+
+        <section class="inspector-section" aria-labelledby="assist-heading">
+          <h4 id="assist-heading">Drawing assists</h4>
+          <label class="field">Symmetry
+            <select id="symmetry-select">
+              <option value="none">Off</option>
+              <option value="vertical">Vertical mirror</option>
+              <option value="horizontal">Horizontal mirror</option>
+              <option value="quad">Four-way mirror</option>
+              <option value="radial">Radial, 8-way (Pro)</option>
+            </select>
+          </label>
+          <label class="check-field">
+            <input id="shape-fill" type="checkbox"> Fill shapes
+          </label>
+          <label class="check-field">
+            <input id="reduced-motion" type="checkbox"> Reduce motion
+          </label>
+          <div class="assist-actions">
+            <button type="button" id="btn-import" class="btn btn-ghost">Import image</button>
+            <input id="import-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+            <button type="button" id="btn-clear-layer" class="btn btn-ghost">Clear layer</button>
+          </div>
+        </section>
+
+        <section class="inspector-section layers-section" aria-labelledby="layers-heading">
+          <div class="layers-head">
+            <h4 id="layers-heading">Layers</h4>
+            <button type="button" id="btn-add-layer" class="btn btn-primary btn-small">Add layer</button>
+          </div>
+          <div id="layer-list" class="layer-list"></div>
+          <p class="muted small">Top layer is drawn last. Use the arrows to reorder.</p>
+        </section>
+      </aside>
+    </div>
+
+    <div class="mobile-bar only-mobile">
+      <button type="button" id="btn-open-inspector" class="btn btn-gold">Studio: brush, color, layers</button>
+    </div>
+  </section>
+
+  <!-- ======================= Guide ======================= -->
+  <section id="view-guide" class="view sheet-view" aria-labelledby="guide-title" hidden>
+    <header class="topbar">
+      <button type="button" class="btn btn-ghost" data-close-sheet><span aria-hidden="true">&#8592;</span> Back</button>
+      <h2 id="guide-title" class="sheet-title">User guide</h2>
+      <button type="button" class="btn btn-ghost btn-icon" data-close-sheet aria-label="Close guide">&#10005;</button>
+    </header>
+    <main class="sheet-main" id="guide-content"></main>
+  </section>
+
+  <!-- ======================= Pro ======================= -->
+  <section id="view-pro" class="view sheet-view" aria-labelledby="pro-title" hidden>
+    <header class="topbar">
+      <button type="button" class="btn btn-ghost" data-close-sheet><span aria-hidden="true">&#8592;</span> Back</button>
+      <h2 id="pro-title" class="sheet-title">ARJO Canvas Pro</h2>
+      <button type="button" class="btn btn-ghost btn-icon" data-close-sheet aria-label="Close Pro page">&#10005;</button>
+    </header>
+    <main class="sheet-main">
+      <div class="pro-card">
+        <p class="pro-badge" id="pro-status">Free version</p>
+        <h3>Everything essential is already free</h3>
+        <p>All brushes, unlimited layers within the safety limit, four-way symmetry,
+           shapes, flood fill, image import, project gallery, and export up to 2x are
+           included at no cost, with no ads and no account.</p>
+        <h3>Pro adds</h3>
+        <ul class="pro-list">
+          <li>Radial 8-way symmetry for mandalas and patterns</li>
+          <li>Export at 3x and 4x scale for large prints</li>
+          <li>Saved custom palettes</li>
+          <li>Priority support from A.R.J</li>
+        </ul>
+        <h3>How to get Pro</h3>
+        <p>Pro licenses are issued by A.R.J through the official channel at
+           <a href="https://github.com/ARJ-CODEX" rel="noopener noreferrer">github.com/ARJ-CODEX</a>.
+           Payment is never taken inside this app, and the app never asks for card or
+           wallet details. After purchase you receive a license key; enter it below to
+           activate Pro on this device.</p>
+        <form id="license-form" class="license-form">
+          <label class="field">License key
+            <input id="license-input" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="ARJO-XXXX-XXXX-XXXX-XXXX" maxlength="32">
+          </label>
+          <button type="submit" class="btn btn-primary">Activate Pro</button>
+          <p id="license-message" class="form-message" role="status"></p>
+        </form>
+        <button type="button" id="btn-deactivate" class="btn btn-ghost" hidden>Deactivate Pro on this device</button>
+      </div>
+    </main>
+  </section>
+
+  <!-- ======================= Export dialog ======================= -->
+  <div id="export-dialog" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div class="modal-head">
+        <h2 id="export-title">Export artwork</h2>
+        <button type="button" class="btn btn-ghost btn-icon" data-close-modal aria-label="Close export">&#10005;</button>
+      </div>
+      <label class="field">Format
+        <select id="export-format">
+          <option value="png">PNG (keeps transparency)</option>
+          <option value="jpeg">JPG (smaller file)</option>
+        </select>
+      </label>
+      <label class="field">Scale
+        <select id="export-scale">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="2">2x</option>
+          <option value="3">3x (Pro)</option>
+          <option value="4">4x (Pro)</option>
+        </select>
+      </label>
+      <p id="export-size" class="muted" role="status"></p>
+      <p id="export-message" class="form-message" role="status"></p>
+      <div class="form-actions">
+        <button type="button" id="btn-export" class="btn btn-primary">Download image</button>
+        <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= Confirm dialog ======================= -->
+  <div id="confirm-dialog" class="modal-backdrop" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text"></p>
+      <div class="form-actions">
+        <button type="button" id="btn-confirm-yes" class="btn btn-primary">Yes, continue</button>
+        <button type="button" id="btn-confirm-no" class="btn btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</div>
+<script src="core.js"></script>
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

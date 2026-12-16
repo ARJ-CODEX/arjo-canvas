@@ -1,0 +1,68 @@
+{
+  "name": "arjo-canvas-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ARJO Canvas Windows installer and portable app by A.R.J. Offline drawing and design.",
+  "main": "main.js",
+  "author": "A.R.J",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64",
+    "dist:win:installer": "electron-builder --win nsis --x64",
+    "dist:win:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.arj.arjocanvas",
+    "productName": "ARJO Canvas",
+    "copyright": "Copyright A.R.J. All rights reserved.",
+    "asar": true,
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "../index.html",
+      "../style.css",
+      "../core.js",
+      "../guide.js",
+      "../app.js",
+      "../manifest.webmanifest",
+      "../sw.js",
+      "../icon.svg",
+      "../icon-96.png",
+      "../icon-192.png",
+      "../icon-512.png",
+      "../icon-maskable-512.png",
+      "../apple-touch-icon.png",
+      "../favicon.ico",
+      "../LICENSE",
+      "../GUIDE.md"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "icon.ico",
+      "artifactName": "ARJO-Canvas-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ARJO Canvas",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico"
+    },
+    "portable": {
+      "artifactName": "ARJO-Canvas-Portable-${version}-${arch}.${ext}"
+    }
+  }
+}

@@ -1,0 +1,137 @@
+# ARJO Canvas User Guide
+
+ARJO Canvas is an offline drawing and design app for Android and Windows by
+A.R.J. There is no account, no advertising, and no network requirement: your
+artwork is stored only on your device. The same guide is available inside the
+app from the Guide button.
+
+## Getting started
+
+From the gallery, choose **New artwork**, give it a name, pick a canvas size
+and paper, then choose **Create and draw**. The editor opens immediately with
+the pen ready. Canvas presets range from a small 512 x 512 square to a
+1240 x 1754 poster. Paper choices are glossy black, deep crimson, dark gold,
+warm parchment, and transparent.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| Pen | Smooth pressure-aware line. With a stylus, pressure changes size and opacity. |
+| Marker | Wide, translucent stroke for shading and highlighting. |
+| Airbrush | Soft spray that builds up gradually. Hold still to deepen the color. |
+| Eraser | Removes paint from the active layer only. |
+| Fill | Flood-fills the tapped area of the active layer with the current color. |
+| Line, Rectangle, Ellipse, Triangle | Drag to place a shape. Turn on **Fill shapes** in the Studio panel to fill it. |
+| Picker | Tap any point on the canvas to adopt its color. |
+| Pan | Drag to move the canvas. Pinch with two fingers, use the mouse wheel, or use the + and minus buttons to zoom. |
+
+Brush size and opacity are in the Studio panel, together with the color
+palette, a custom color picker, and recent colors. On a phone, open the
+Studio panel with the gold button below the canvas.
+
+## Layers
+
+Layers stack from bottom to top; the top layer is drawn last. Use **Add
+layer** to create one (up to 24), the arrows to reorder, the eye to show or
+hide, and the slider to set layer opacity. **Copy** duplicates a layer with
+its artwork. **Merge** combines a layer into the one below it. **Delete**
+removes a layer; the last remaining layer cannot be deleted. Every layer
+action can be undone.
+
+## Symmetry and assists
+
+Vertical, horizontal, and four-way mirror symmetry are free and work with
+every brush and shape. Radial 8-way symmetry is part of Pro. Undo and redo
+hold up to 30 steps. **Fit** returns the whole canvas to the screen.
+
+## Saving, drafts, and your gallery
+
+Choose **Save** to store the artwork in your gallery on this device. A gold
+dot beside the name means there are unsaved changes. While you draw, ARJO
+Canvas quietly keeps a recovery draft on the device. If the app is closed or
+the device restarts before you save, the gallery offers to restore that
+draft. Drafts never leave the device. In the gallery you can open, duplicate,
+or delete projects; deleting always asks first.
+
+## Importing an image
+
+In the Studio panel, choose **Import image** and pick a PNG, JPG, WebP, or
+GIF up to 25 MB. The image is placed, fitted to the canvas, on its own new
+layer so you can draw over or under it.
+
+## Exporting
+
+Choose **Export**, then a format and scale. PNG keeps transparency; JPG
+produces a smaller file and fills transparent areas with the paper color.
+Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro. On Windows
+you choose where the exported file is saved.
+
+## Keyboard shortcuts (Windows)
+
+| Shortcut | Action |
+| --- | --- |
+| B / M / A / E | Pen, marker, airbrush, eraser |
+| G / I / H | Fill, picker, pan |
+| L / R / O / T | Line, rectangle, ellipse, triangle |
+| [ and ] | Smaller and larger brush |
+| Control Z / Control Shift Z | Undo and redo |
+| Control S | Save |
+| Escape | Close the open panel or dialog, or go back |
+
+## Pro
+
+The free version is complete for everyday drawing: every brush, layers,
+four-way symmetry, shapes, fill, import, gallery, and export up to 2x. Pro
+adds radial symmetry, 3x and 4x export, saved palettes, and priority support.
+Pro licenses are issued by A.R.J through the official channel at
+https://github.com/ARJ-CODEX. Payment is never taken inside the app, and the
+app never asks for card or wallet details. Enter your license key on the Pro
+page to activate it on this device. Deactivating removes the entitlement from
+that device only; the key remains valid.
+
+## Data safety and privacy
+
+Artwork, drafts, settings, and your license entitlement are stored locally on
+your device. Nothing is uploaded, tracked, or shared. Removing the app or
+clearing its storage deletes this local data, so export important artwork as
+PNG or JPG files. Imported and stored data is validated before use, and text
+is always rendered as plain text, which protects the app from malformed or
+hostile files.
+
+## Platform notes
+
+- **Android:** the hardware Back button closes panels and dialogs first, then
+  returns to the gallery, asking only when unsaved work could be lost. The
+  app requests no device permissions.
+- **Windows:** the app runs in a single window; launching it again focuses
+  the existing window. Exported files are saved where you choose. Unsigned
+  builds may show an operating-system warning until a code-signing
+  certificate is applied.
+
+## Troubleshooting
+
+- **Drawing feels slow:** reduce the canvas size or merge layers you no
+  longer need separately; very large canvases with many layers use more
+  memory.
+- **Saving fails:** device storage may be full. Export your artwork, then
+  delete projects you no longer need from the gallery.
+- **An imported image is rejected:** check that it is a PNG, JPG, WebP, or
+  GIF under 25 MB.
+- **A license key is rejected:** re-enter it exactly as issued, including
+  every group of characters. Keys are not case-sensitive.
+- **A fill covers the whole layer:** fill works on the active layer. Draw
+  the outline and fill on the same layer, or fill first and draw above it.
+
+## Accessibility
+
+Every control has a label and a touch target of at least 44 pixels. The app
+follows your reduced-motion setting and also offers a **Reduce motion**
+switch in the Studio panel. All tools work with touch, mouse, and stylus; no
+feature requires pressure or a specific pointer type. Pinch zoom always has
+button alternatives.
+
+## About
+
+ARJO Canvas 1.0.0. Copyright A.R.J. All rights reserved. Official channel:
+https://github.com/ARJ-CODEX
