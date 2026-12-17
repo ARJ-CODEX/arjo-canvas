@@ -4,7 +4,7 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.0.2";
   var MAX_LAYERS = 24;
   var MAX_PROJECTS = 60;
   var MAX_CANVAS_SIDE = 4096;
@@ -354,7 +354,31 @@
   /* Flood fill over an RGBA pixel buffer (Uint8ClampedArray). Iterative
      scanline fill: no recursion, bounded work, tolerance aware. Returns
      the number of pixels changed. */
+  /* Optional Rust/WebAssembly accelerator (rust-core.js). Registered by
+     the app shell after the module loads; null means JavaScript only.
+     The Rust implementation matches this reference exactly and every
+     failure falls back to floodFillJs, so results never depend on
+     WebAssembly support. */
+  var rustFloodFill = null;
+  function setRustCore(impl) {
+    rustFloodFill = impl && typeof impl.floodFill === "function" ? impl.floodFill : null;
+    return !!rustFloodFill;
+  }
+  function rustCoreActive() { return !!rustFloodFill; }
   function floodFill(pixels, width, height, startX, startY, fill, tolerance) {
+    if (rustFloodFill && pixels && width * height >= 262144 &&
+        pixels.length >= width * height * 4 && fill) {
+      try {
+        var tol = clamp(tolerance === undefined ? 32 : tolerance, 0, 255);
+        var changed = rustFloodFill(pixels, width, height, startX, startY, fill, tol);
+        if (Number.isInteger(changed) && changed >= 0 && changed <= width * height) {
+          return changed;
+        }
+      } catch (ignore) { /* fall through to the JavaScript reference */ }
+    }
+    return floodFillJs(pixels, width, height, startX, startY, fill, tolerance);
+  }
+  function floodFillJs(pixels, width, height, startX, startY, fill, tolerance) {
     var sx = Math.floor(startX), sy = Math.floor(startY);
     if (sx < 0 || sy < 0 || sx >= width || sy >= height) return 0;
     if (!pixels || pixels.length < width * height * 4) return 0;
@@ -591,6 +615,11 @@
       recentColors: Array.isArray(source.recentColors)
         ? source.recentColors.filter(isValidHexColor).slice(0, 12).map(function (c) { return c.toLowerCase(); })
         : [],
+      savedPalette: Array.isArray(source.savedPalette)
+        ? source.savedPalette.filter(isValidHexColor)
+            .map(function (c) { return c.toLowerCase(); })
+            .filter(function (c, i, all) { return all.indexOf(c) === i; }).slice(0, 24)
+        : [],
       reducedMotion: source.reducedMotion === true
     };
   }
@@ -642,6 +671,9 @@
     trianglePoints: trianglePoints,
     fitRect: fitRect,
     floodFill: floodFill,
+    floodFillJs: floodFillJs,
+    setRustCore: setRustCore,
+    rustCoreActive: rustCoreActive,
     createHistory: createHistory,
     exportSize: exportSize,
     exportFileName: exportFileName,

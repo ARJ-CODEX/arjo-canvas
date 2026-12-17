@@ -13,25 +13,23 @@ Official channel: https://github.com/ARJ-CODEX
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.0 (development version on `main`)
+**Current version:** 1.0.2 (2026-12-17)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.2`)
 
-No GitHub Release has been published for this app yet, so there is no official installer to download from that page today. The link is kept here so the first official release is easy to find.
-
-| Platform | Availability | Install |
-| --- | --- | --- |
-| Android | APK build configured; not published as a GitHub Release | When published, download the official APK, open it, and allow installation from that source if Android asks. |
-| Windows | NSIS installer and portable builds configured; not published as a GitHub Release | When published, run the installer or portable executable from the official release. |
-| Linux | No dedicated Linux package | No Linux installer is currently offered; do not use unofficial packages claiming to be this app. |
+Version 1.0.2 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
-- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
-- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
+- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
+
+## Back button and exiting
+
+Back inside ARJO Canvas works immediately: it closes the open panel, sheet, or view and returns to the previous screen. Back on the main (root) screen does not exit silently; it asks **Stay** or **Exit** first. If unsaved changes or a running operation would be lost, the prompt says so clearly, and unsaved edits ask **Discard** or **Keep editing** instead of being lost silently.
 
 ## Features
 
@@ -41,7 +39,8 @@ No GitHub Release has been published for this app yet, so there is no official i
   stylus pressure support. Touch and mouse work equally well; no feature
   requires pressure.
 - **Shapes and fill** — line, rectangle, ellipse, and triangle, outlined or
-  filled, plus tolerance-aware flood fill and a color picker.
+  filled, plus tolerance-aware flood fill (Rust/WebAssembly-accelerated
+  on large canvases, JavaScript fallback) and a color picker.
 - **Symmetry** — vertical, horizontal, and four-way mirror drawing with every
   tool. Radial 8-way symmetry is part of Pro.
 - **Canvas** — zoom and pan by pinch, wheel, buttons, or the pan tool;
@@ -67,11 +66,10 @@ No GitHub Release has been published for this app yet, so there is no official i
 ## Free and Pro
 
 The free version is genuinely complete for everyday drawing. **Pro** adds
-radial 8-way symmetry, 3x and 4x export, saved custom palettes, and priority
-support. Pro licenses are issued by A.R.J through the official channel above;
-payment is never taken inside the app, and the app never asks for card or
-wallet details. Enter the license key on the Pro page to activate it on a
-device.
+radial 8-way symmetry, 3x and 4x export, and a saved custom palette of up
+to 24 colors. Payment is never taken inside the app, and the app never asks for card or
+wallet details. If you received a license key from A.R.J through the
+official channel above, enter it on the Pro page to activate it on a device.
 
 ## Privacy and data safety
 

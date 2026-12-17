@@ -2,12 +2,14 @@
    Caches only the app package. User artwork is never cached, stored, or
    transmitted by this worker. Missing binary icons never block install. */
 "use strict";
-var CACHE = "arjo-canvas-shell-v3";
+var CACHE = "arjo-canvas-shell-v5";
 var SHELL = [
   "./",
   "index.html",
   "style.css",
   "core.js",
+  "rust-core.js",
+  "rust-core.wasm",
   "guide.js",
   "app.js",
   "manifest.webmanifest",

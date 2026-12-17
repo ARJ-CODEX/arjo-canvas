@@ -4,3 +4,4 @@ mobile/android/
 desktop/dist/
 *.log
 .DS_Store
+rust/target/

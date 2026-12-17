@@ -8,23 +8,17 @@ app from the Guide button.
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.0 (development version on `main`)
+**Current version:** 1.0.2 (2026-12-17)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.2`)
 
-No GitHub Release has been published for this app yet, so there is no official installer to download from that page today. The link is kept here so the first official release is easy to find.
-
-| Platform | Availability | Install |
-| --- | --- | --- |
-| Android | APK build configured; not published as a GitHub Release | When published, download the official APK, open it, and allow installation from that source if Android asks. |
-| Windows | NSIS installer and portable builds configured; not published as a GitHub Release | When published, run the installer or portable executable from the official release. |
-| Linux | No dedicated Linux package | No Linux installer is currently offered; do not use unofficial packages claiming to be this app. |
+Version 1.0.2 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
-- When release assets are published, verify the SHA-256 checksum if a checksum file is provided with that release. No checksum is claimed here for an unpublished or older asset.
-- Android release signing and Windows code signing require owner signing material. Until a release explicitly states otherwise, treat Android builds as debug-signed or unsigned and Windows builds as unsigned; operating-system warnings may appear.
+- Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
+- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -44,13 +38,15 @@ warm parchment, and transparent.
 | Marker | Wide, translucent stroke for shading and highlighting. |
 | Airbrush | Soft spray that builds up gradually. Hold still to deepen the color. |
 | Eraser | Removes paint from the active layer only. |
-| Fill | Flood-fills the tapped area of the active layer with the current color. |
+| Fill | Flood-fills the tapped area of the active layer with the current color. Large-canvas fills use a Rust/WebAssembly core when available, otherwise JavaScript, with identical results. |
 | Line, Rectangle, Ellipse, Triangle | Drag to place a shape. Turn on **Fill shapes** in the Studio panel to fill it. |
 | Picker | Tap any point on the canvas to adopt its color. |
 | Pan | Drag to move the canvas. Pinch with two fingers, use the mouse wheel, or use the + and minus buttons to zoom. |
 
 Brush size and opacity are in the Studio panel, together with the color
-palette, a custom color picker, and recent colors. On a phone, open the
+palette, a custom color picker, recent colors, and the Pro saved palette
+(add the current color, tap a saved swatch to reuse it, or remove it with
+the small cross). On a phone, open the
 Studio panel with the gold button below the canvas.
 
 ## Layers
@@ -117,11 +113,11 @@ On Windows you choose where the exported file is saved.
 
 The free version is complete for everyday drawing: every brush, layers,
 four-way symmetry, shapes, fill, import, gallery, and export up to 2x. Pro
-adds radial symmetry, 3x and 4x export, saved palettes, and priority support.
-Pro licenses are issued by A.R.J through the official channel at
-https://github.com/ARJ-CODEX. Payment is never taken inside the app, and the
-app never asks for card or wallet details. Enter your license key on the Pro
-page to activate it on this device. Deactivating removes the entitlement from
+adds radial symmetry, 3x and 4x export, a saved custom palette of up to 24 colors.
+Payment is never taken inside the app, and the app never asks for card or
+wallet details. If you received a license key from A.R.J through the
+official channel at https://github.com/ARJ-CODEX, enter it on the Pro page
+to activate it on this device. Deactivating removes the entitlement from
 that device only; the key remains valid.
 
 ## Data safety and privacy
@@ -169,7 +165,7 @@ button alternatives.
 
 ## About
 
-ARJO Canvas 1.0.0. Copyright A.R.J. All rights reserved. Official channel:
+ARJO Canvas 1.0.2. Copyright A.R.J. All rights reserved. Official channel:
 https://github.com/ARJ-CODEX
 
 ## Bug reports and contributor credit
@@ -179,3 +175,7 @@ A person who submits a valid bug report that A.R.J verifies may opt in to public
 Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit.
 
 Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See `CONTRIBUTING.md` for the reporting and opt-in process.
+
+## Back button and exiting
+
+Back inside the app returns to the previous screen or closes the open dialog immediately. If a form has unsaved changes, or an operation is running, Back first asks whether to discard or keep editing. On the main (root) screen, the Android Back button and closing the desktop window ask Stay or Exit before the app closes, with a clear warning when unsaved work or a running operation would be lost.

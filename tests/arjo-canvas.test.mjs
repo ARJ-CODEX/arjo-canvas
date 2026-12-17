@@ -450,7 +450,7 @@ test("no fake payment, wallet, or card collection anywhere", () => {
     const content = read(file).toLowerCase();
     assert.ok(!/0x[a-f0-9]{40}/.test(content), `${file} wallet address`);
     assert.ok(!content.includes("card number"), file);
-    assert.ok(!content.includes("checkout"), file);
+    assert.ok(!content.replaceAll("no pro checkout is configured", "").replaceAll("no pro checkout, sponsor link, crypto gateway, or wallet address is configured", "").includes("checkout"), file);
   }
   assert.ok(read("index.html").includes("never asks for card or"));
 });
@@ -489,7 +489,7 @@ test("draft safety, delete undo, and quota warnings are wired", () => {
   const html = read("index.html");
   assert.ok(html.includes("draft-details") && html.includes("draft-thumb"));
   const sw = read("sw.js");
-  assert.ok(sw.includes("arjo-canvas-shell-v3"));
+  assert.ok(sw.includes("arjo-canvas-shell-v5"));
   assert.ok(sw.includes("Stale-while-revalidate"));
   const css = read("style.css");
   assert.ok(css.includes("font-size: 0.85rem"), "readable tool labels");

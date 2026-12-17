@@ -27,7 +27,7 @@ const MIME = {
   ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
   ".json": "application/json", ".webmanifest": "application/manifest+json",
   ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon",
-  ".md": "text/markdown"
+  ".md": "text/markdown", ".wasm": "application/wasm"
 };
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -655,6 +655,15 @@ try {
     return registration ? 'registered' : 'missing';
   })()`);
   check(swState === "registered", `service worker ${swState}`);
+
+  /* Rust/WebAssembly flood-fill accelerator loads under the app CSP. */
+  const rustActive = await evaluate(`(async () => {
+    for (let i = 0; i < 40 && !window.ARJOCanvasCore.rustCoreActive(); i += 1) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return window.ARJOCanvasCore.rustCoreActive();
+  })()`);
+  check(rustActive === true, "rust core active in browser");
 
   /* Performance audit: a long stroke must stay interactive. */
   await evaluate("document.querySelector('.project-card .btn-primary').click()");

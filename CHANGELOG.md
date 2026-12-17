@@ -1,16 +1,25 @@
 # Changelog
 
-## Unreleased
-
-- Added a prominent Download section near the top of the README and guide with the current development version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
-
-- Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
-
+Official downloads: https://github.com/ARJ-CODEX/arjo-canvas/releases
 
 All notable changes to ARJO Canvas are recorded here. The format follows
 Keep a Changelog, and versions follow Semantic Versioning.
 
+## [1.0.2] - 2026-12-17
+
+- Back law: Back on the main screen and closing the desktop window now ask Stay or Exit first, with a clear warning when unsaved work or a running operation would be lost. Internal Back stays immediate unless a form has unsaved changes.
+
 ## [Unreleased]
+
+- Added a Rust/WebAssembly flood-fill core (`rust/`, `rust-core.wasm`) that accelerates fills on large canvases, with the JavaScript implementation retained as an identical fallback.
+
+## [1.0.1] - 2026-12-16
+
+- Completeness audit: the Pro saved custom palette is now a real in-app feature (add the current color, reuse or remove saved swatches, up to 24 colors stored on-device); removed unsupported priority-support and unlimited-layers claims; added Android APK and Windows installer/portable build workflows.
+
+- Added a prominent Download section near the top of the README and guide with the current release version, honest platform availability, official GitHub Releases link, install steps, checksum guidance, signing status, and changelog link.
+
+- Added an opt-in contributor-credit policy for verified bug reporters, with consent, privacy, and anti-spam safeguards.
 
 ### Fixed
 

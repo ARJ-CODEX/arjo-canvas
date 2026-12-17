@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#8f021c">
 <meta name="description" content="ARJO Canvas by A.R.J: offline digital drawing and design for Android and Windows. Layers, brushes, symmetry, shapes, and export, free and complete.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>ARJO Canvas — Drawing and Design by A.R.J</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -95,7 +95,7 @@
       </div>
 
       <footer class="footer">
-        <p>ARJO Canvas 1.0.0 · Copyright A.R.J. All rights reserved.</p>
+        <p>ARJO Canvas 1.0.2 · Copyright A.R.J. All rights reserved.</p>
         <p><a href="https://github.com/ARJ-CODEX" rel="noopener noreferrer">github.com/ARJ-CODEX</a></p>
       </footer>
     </main>
@@ -166,6 +166,11 @@
           <div id="palette" class="palette" role="group" aria-label="Color palette"></div>
           <p class="muted small">Recent colors</p>
           <div id="recent-colors" class="palette palette-recent" role="group" aria-label="Recent colors"></div>
+          <p class="muted small">Saved palette (Pro)</p>
+          <div id="saved-palette" class="saved-palette" role="group" aria-label="Saved palette"></div>
+          <div class="assist-actions">
+            <button type="button" id="btn-save-color" class="btn btn-ghost">Add current color to saved palette</button>
+          </div>
         </section>
 
         <section class="inspector-section" aria-labelledby="assist-heading">
@@ -229,21 +234,20 @@
       <div class="pro-card">
         <p class="pro-badge" id="pro-status">Free version</p>
         <h3>Everything essential is already free</h3>
-        <p>All brushes, unlimited layers within the safety limit, four-way symmetry,
+        <p>All brushes, up to 24 layers on built-in canvas sizes, four-way symmetry,
            shapes, flood fill, image import, project gallery, and export up to 2x are
            included at no cost, with no ads and no account.</p>
         <h3>Pro adds</h3>
         <ul class="pro-list">
           <li>Radial 8-way symmetry for mandalas and patterns</li>
           <li>Export at 3x and 4x scale for large prints</li>
-          <li>Saved custom palettes</li>
-          <li>Priority support from A.R.J</li>
+          <li>Saved custom palette of up to 24 colors, kept on this device</li>
         </ul>
         <h3>How to get Pro</h3>
         <p>Pro licenses are issued by A.R.J through the official channel at
            <a href="https://github.com/ARJ-CODEX" rel="noopener noreferrer">github.com/ARJ-CODEX</a>.
            Payment is never taken inside this app, and the app never asks for card or
-           wallet details. After purchase you receive a license key; enter it below to
+           wallet details. If you received a license key from A.R.J, enter it below to
            activate Pro on this device.</p>
         <form id="license-form" class="license-form">
           <label class="field">License key
@@ -304,7 +308,9 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </div>
 <script src="core.js"></script>
+<script src="rust-core.js"></script>
 <script src="guide.js"></script>
 <script src="app.js"></script>
+<script src="locale-en.js"></script>
 </body>
 </html>
