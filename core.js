@@ -4,7 +4,7 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "1.0.2";
+  var VERSION = "1.0.3";
   var MAX_LAYERS = 24;
   var MAX_PROJECTS = 60;
   var MAX_CANVAS_SIDE = 4096;
@@ -21,6 +21,12 @@
      allows the full 24 layers, only oversized stored canvases are capped. */
   var LAYER_PIXEL_BUDGET = 67108864;
   var HISTORY_MAX_BYTES = 48 * 1024 * 1024;
+  /* Recovery-draft ceiling (serialized characters). localStorage quotas
+     are typically about 5 MB per origin and are shared with the gallery
+     and the second draft slot, so an unbounded draft was guaranteed to
+     fail on large artworks. Over-cap drafts are refused before any slot
+     is touched (the previous draft survives) and the user is warned. */
+  var MAX_DRAFT_BYTES = 4 * 1024 * 1024;
   var MAX_TIMESTAMP = 4102444800000; /* 2100-01-01 UTC */
 
   var TOOLS = ["pen", "marker", "airbrush", "eraser", "fill", "line",
@@ -205,7 +211,13 @@
     if (!Array.isArray(raw.layers) || raw.layers.length === 0) return null;
     var layers = [];
     var seen = {};
-    for (var i = 0; i < raw.layers.length && layers.length < MAX_LAYERS; i += 1) {
+    /* The stored-layer cap must match the drawing budget for this canvas
+       size; otherwise a hostile or stale project could force far more
+       full-size layer canvases into memory than the editor ever allows.
+       Callers comparing raw vs sanitized (snapshotPixelLoss) still see
+       any dropped pixels and refuse a blanking save. */
+    var layerCap = maxLayersForCanvas(size.width, size.height);
+    for (var i = 0; i < raw.layers.length && layers.length < layerCap; i += 1) {
       var layer = sanitizeLayer(raw.layers[i], i);
       if (!layer) continue;
       if (seen[layer.id]) layer.id = makeId("layer");
@@ -236,17 +248,40 @@
       updatedAt: updated
     };
   }
+  /* Compare a raw project snapshot with its sanitized form. Sanitizing
+     drops layer pixels that exceed the stored-data cap; saving the
+     sanitized copy anyway would silently turn those layers blank while
+     reporting success. Returns how many layers would lose pixels (or be
+     dropped entirely), so callers can refuse and warn instead. */
+  function snapshotPixelLoss(raw, sanitized) {
+    if (!isPlainObject(raw) || !Array.isArray(raw.layers)) return 0;
+    if (!sanitized || !Array.isArray(sanitized.layers)) {
+      return raw.layers.filter(function (l) { return l && l.data; }).length;
+    }
+    var kept = {};
+    sanitized.layers.forEach(function (layer) { kept[layer.id] = layer.data; });
+    var loss = 0;
+    raw.layers.forEach(function (layer) {
+      if (layer && typeof layer.data === "string" && layer.data &&
+          kept[layer.id] !== layer.data) loss += 1;
+    });
+    return loss;
+  }
   function sanitizeProjectList(raw) {
     if (!Array.isArray(raw)) return [];
     var out = [], seen = {};
-    for (var i = 0; i < raw.length && out.length < MAX_PROJECTS; i += 1) {
+    /* Sort before applying the gallery cap so an over-limit stored list
+       keeps the newest artworks, not whichever happened to be first.
+       The scan itself stays bounded against hostile huge lists. */
+    var scan = Math.min(raw.length, 1000);
+    for (var i = 0; i < scan; i += 1) {
       var project = sanitizeProject(raw[i]);
       if (!project || seen[project.id]) continue;
       seen[project.id] = true;
       out.push(project);
     }
     out.sort(function (a, b) { return b.updatedAt - a.updatedAt; });
-    return out;
+    return out.slice(0, MAX_PROJECTS);
   }
 
   /* Layer list operations. Layers are stored bottom-first: index 0 is the
@@ -344,9 +379,14 @@
     var dims = [srcW, srcH, dstW, dstH].map(Number);
     if (dims.some(function (n) { return !Number.isFinite(n) || n <= 0; })) return null;
     var scale = Math.min(dstW / srcW, dstH / srcH);
-    var width = Math.round(srcW * scale), height = Math.round(srcH * scale);
+    /* Extreme aspect ratios must still place at least one pixel: a
+       zero-width/height draw would import nothing behind a success
+       message. */
+    var width = Math.max(1, Math.min(Math.round(dstW), Math.round(srcW * scale)));
+    var height = Math.max(1, Math.min(Math.round(dstH), Math.round(srcH * scale)));
     return {
-      x: Math.round((dstW - width) / 2), y: Math.round((dstH - height) / 2),
+      x: Math.max(0, Math.round((dstW - width) / 2)),
+      y: Math.max(0, Math.round((dstH - height) / 2)),
       width: width, height: height, scale: scale
     };
   }
@@ -365,8 +405,20 @@
     return !!rustFloodFill;
   }
   function rustCoreActive() { return !!rustFloodFill; }
+  function validFloodArgs(pixels, width, height, startX, startY, fill) {
+    return !!pixels && Number.isInteger(width) && Number.isInteger(height) &&
+      width > 0 && height > 0 && width <= 16384 && height <= 16384 &&
+      pixels.length >= width * height * 4 &&
+      Number.isFinite(startX) && Number.isFinite(startY) &&
+      Math.floor(startX) >= 0 && Math.floor(startY) >= 0 &&
+      Math.floor(startX) < width && Math.floor(startY) < height &&
+      !!fill && [fill.r, fill.g, fill.b, fill.a].every(function (v) {
+        return Number.isFinite(v);
+      });
+  }
   function floodFill(pixels, width, height, startX, startY, fill, tolerance) {
-    if (rustFloodFill && pixels && width * height >= 262144 &&
+    if (!validFloodArgs(pixels, width, height, startX, startY, fill)) return 0;
+    if (rustFloodFill && width * height >= 262144 &&
         pixels.length >= width * height * 4 && fill) {
       try {
         var tol = clamp(tolerance === undefined ? 32 : tolerance, 0, 255);
@@ -379,6 +431,7 @@
     return floodFillJs(pixels, width, height, startX, startY, fill, tolerance);
   }
   function floodFillJs(pixels, width, height, startX, startY, fill, tolerance) {
+    if (!validFloodArgs(pixels, width, height, startX, startY, fill)) return 0;
     var sx = Math.floor(startX), sy = Math.floor(startY);
     if (sx < 0 || sy < 0 || sx >= width || sy >= height) return 0;
     if (!pixels || pixels.length < width * height * 4) return 0;
@@ -485,7 +538,130 @@
     if (w > MAX_IMPORT_SIDE || h > MAX_IMPORT_SIDE || w * h > MAX_IMPORT_PIXELS) {
       return { ok: false,
         reason: "That image is too large in pixels for this device. " +
-          "Resize it to at most 8192 px per side and import it again." };
+          "Resize it to at most 8192 px per side and 33 megapixels, " +
+          "then import it again." };
+    }
+    return { ok: true, reason: "" };
+  }
+  /* Read pixel dimensions from the image header WITHOUT decoding.
+     Checking naturalWidth after an Image load is too late: a tiny,
+     highly compressible file can declare e.g. 30000 x 30000 and the
+     decoder allocates gigabytes before any check runs. The header is
+     what the decoder sizes its bitmap from, so guarding on it bounds
+     decode memory. Returns { width, height, format } with EXIF
+     orientation applied for JPEG, or null when unreadable. */
+  function imageHeaderDimensions(bytes) {
+    var b = bytes;
+    if (b && typeof ArrayBuffer !== "undefined" && b instanceof ArrayBuffer) {
+      b = new Uint8Array(b);
+    }
+    if (!b || typeof b.length !== "number" || b.length < 10) return null;
+    function u8(i) { return b[i] & 0xff; }
+    function be16(i) { return (u8(i) << 8) | u8(i + 1); }
+    function be32(i) {
+      return ((u8(i) << 24) | (u8(i + 1) << 16) | (u8(i + 2) << 8) | u8(i + 3)) >>> 0;
+    }
+    function le16(i) { return u8(i) | (u8(i + 1) << 8); }
+    function le24(i) { return u8(i) | (u8(i + 1) << 8) | (u8(i + 2) << 16); }
+    function text(i, n) {
+      var out = "";
+      for (var k = 0; k < n; k += 1) out += String.fromCharCode(u8(i + k));
+      return out;
+    }
+    function result(width, height, format) {
+      if (!(width > 0) || !(height > 0)) return null;
+      return { width: width, height: height, format: format };
+    }
+    /* PNG: signature, then IHDR width/height big-endian. */
+    if (b.length >= 24 && u8(0) === 0x89 && text(1, 3) === "PNG" &&
+        text(12, 4) === "IHDR") {
+      return result(be32(16), be32(20), "png");
+    }
+    /* GIF: logical screen size little-endian. */
+    if (b.length >= 10 && (text(0, 6) === "GIF87a" || text(0, 6) === "GIF89a")) {
+      return result(le16(6), le16(8), "gif");
+    }
+    /* WebP: RIFF container, first chunk decides the layout. */
+    if (b.length >= 30 && text(0, 4) === "RIFF" && text(8, 4) === "WEBP") {
+      var chunk = text(12, 4);
+      if (chunk === "VP8X") return result(le24(24) + 1, le24(27) + 1, "webp");
+      if (chunk === "VP8L" && u8(20) === 0x2f) {
+        var bits = u8(21) | (u8(22) << 8) | (u8(23) << 16) | (u8(24) << 24);
+        return result((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1, "webp");
+      }
+      if (chunk === "VP8 " && u8(23) === 0x9d && u8(24) === 0x01 && u8(25) === 0x2a) {
+        return result(le16(26) & 0x3fff, le16(28) & 0x3fff, "webp");
+      }
+      return null;
+    }
+    /* JPEG: walk segments to a Start Of Frame marker; also note the
+       EXIF orientation so callers fit the displayed (rotated) size. */
+    if (u8(0) === 0xff && u8(1) === 0xd8) {
+      var orientation = 1;
+      var i = 2;
+      var guard = 0;
+      while (i + 4 <= b.length && guard < 512) {
+        guard += 1;
+        if (u8(i) !== 0xff) return null;
+        var marker = u8(i + 1);
+        while (marker === 0xff && i + 2 < b.length) { i += 1; marker = u8(i + 1); }
+        if (marker === 0xd9 || marker === 0xda) return null; /* EOI / SOS: no SOF */
+        if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) { i += 2; continue; }
+        var segLen = be16(i + 2);
+        if (segLen < 2 || i + 2 + segLen > b.length) return null;
+        if (marker >= 0xc0 && marker <= 0xcf &&
+            marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+          if (segLen < 7) return null;
+          var height = be16(i + 5), width = be16(i + 7);
+          if (orientation >= 5 && orientation <= 8) {
+            var swap = width; width = height; height = swap;
+          }
+          return result(width, height, "jpeg");
+        }
+        if (marker === 0xe1 && segLen >= 16 && text(i + 4, 4) === "Exif") {
+          orientation = jpegExifOrientation(b, i + 10, i + 2 + segLen) || 1;
+        }
+        i += 2 + segLen;
+      }
+      return null;
+    }
+    return null;
+  }
+  function jpegExifOrientation(b, tiff, end) {
+    function u8(i) { return b[i] & 0xff; }
+    if (tiff + 8 > end) return null;
+    var little = u8(tiff) === 0x49 && u8(tiff + 1) === 0x49;
+    var big = u8(tiff) === 0x4d && u8(tiff + 1) === 0x4d;
+    if (!little && !big) return null;
+    function u16(i) { return little ? (u8(i) | (u8(i + 1) << 8)) : ((u8(i) << 8) | u8(i + 1)); }
+    function u32(i) {
+      return little
+        ? (u8(i) | (u8(i + 1) << 8) | (u8(i + 2) << 16) | (u8(i + 3) << 24)) >>> 0
+        : ((u8(i) << 24) | (u8(i + 1) << 16) | (u8(i + 2) << 8) | u8(i + 3)) >>> 0;
+    }
+    if (u16(tiff + 2) !== 42) return null;
+    var ifd = tiff + u32(tiff + 4);
+    if (ifd + 2 > end) return null;
+    var count = Math.min(u16(ifd), 256);
+    for (var k = 0; k < count; k += 1) {
+      var entry = ifd + 2 + k * 12;
+      if (entry + 12 > end) return null;
+      if (u16(entry) === 0x0112) {
+        var value = u16(entry + 8);
+        return value >= 1 && value <= 8 ? value : null;
+      }
+    }
+    return null;
+  }
+  function validateDraftSize(serializedLength) {
+    var n = Number(serializedLength);
+    if (!Number.isFinite(n) || n <= 0) {
+      return { ok: false, reason: "A recovery draft could not be prepared on this device. " +
+        "Save or export this artwork now to keep it safe." };
+    }
+    if (n > MAX_DRAFT_BYTES) {
+      return { ok: false, reason: "This artwork is too large for a recovery draft, so it " +
+        "cannot be auto-protected. Save or export it to keep it safe." };
     }
     return { ok: true, reason: "" };
   }
@@ -493,8 +669,140 @@
     var base = sanitizeName(projectName, "arjo-canvas")
       .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "arjo-canvas";
     var ext = format === "jpeg" ? "jpg" : "png";
-    var suffix = scale && scale !== 1 ? "-" + String(scale).replace(".", "_") + "x" : "";
+    var numericScale = Number(scale);
+    var suffix = Number.isFinite(numericScale) && numericScale > 0 && numericScale !== 1
+      ? "-" + String(numericScale).replace(".", "_") + "x" : "";
     return base + suffix + "." + ext;
+  }
+  /* Export save path. Android WebView cannot download blob: URLs, so an
+     a[download] click there silently saves nothing; reporting success for
+     it would be false. Preference order: Capacitor Filesystem + Share
+     (files:[uri], never a file:// url), then a native save bridge
+     (ArjoNativeSave.saveBase64, system save dialog), then an honest
+     "unavailable" inside the manual Android shell (ArjNative present but
+     no save bridge), then the desktop shell bridge
+     (ARJOCanvasDesktop.saveExport, a real Save-As dialog whose cancel and
+     write result are reported back), and only then a browser download.
+     Resolves { status } where status is "saved" (desktop write confirmed),
+     "shared" (a share target was chosen), "unconfirmed" (the share sheet
+     closed without naming a target, so nothing is proven saved),
+     "saving" (native dialog owns the outcome), "downloaded" (browser
+     download only started), "canceled", "failed", or "unavailable";
+     callers must toast success only for "saved" and "shared". */
+  var MAX_NATIVE_EXPORT_BYTES = 36 * 1024 * 1024;
+  var lastExportTemp = null; /* { fs, path } cleaned on next export */
+  function blobToBase64(blob) {
+    return blob.arrayBuffer().then(function (buffer) {
+      var bytes = new Uint8Array(buffer);
+      var binary = "";
+      var chunk = 0x8000;
+      for (var i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    });
+  }
+  function deleteExportTemp(temp) {
+    if (!temp) return Promise.resolve();
+    return Promise.resolve()
+      .then(function () {
+        return temp.fs.deleteFile({ path: temp.path, directory: "CACHE" });
+      })
+      .catch(function () { /* already gone; cache is disposable */ });
+  }
+  function saveExportBlob(blob, name, mime, env) {
+    env = env || global;
+    var plugins = env.Capacitor && env.Capacitor.Plugins;
+    var fs = plugins && plugins.Filesystem;
+    var share = plugins && plugins.Share;
+    var bridge = env.ArjoNativeSave;
+    var hasBridge = !!(bridge && typeof bridge.saveBase64 === "function");
+    var desktop = env.ARJOCanvasDesktop;
+    var hasDesktop = !!(desktop && typeof desktop.saveExport === "function");
+    if (!blob || !(blob.size > 0)) return Promise.resolve({ status: "failed" });
+    /* The name becomes a cache file path on Android and a Save-As default
+       on Windows; it must be a plain file name, never a path. */
+    if (typeof name !== "string" || !name || name.length > 120 ||
+        /[\\/:*?"<>|\u0000-\u001f]/.test(name) || name === "." || name === "..") {
+      return Promise.resolve({ status: "failed" });
+    }
+    if ((fs && share) || hasBridge || hasDesktop) {
+      if (blob.size > MAX_NATIVE_EXPORT_BYTES) {
+        return Promise.resolve({ status: "failed", reason: "too-large" });
+      }
+      return blobToBase64(blob).then(function (base64) {
+        if (fs && share) {
+          var previous = lastExportTemp;
+          lastExportTemp = null;
+          return deleteExportTemp(previous).then(function () {
+            return fs.writeFile({ path: name, data: base64, directory: "CACHE" });
+          }).then(function (written) {
+            var uri = written && written.uri;
+            if (!uri) throw new Error("no uri");
+            lastExportTemp = { fs: fs, path: name };
+            return share.share({ title: name, files: [uri], dialogTitle: "Save or share " + name });
+          }).then(function (shareResult) {
+            /* Keep the temp copy until the next export: some share
+               targets read it after the sheet closes. A resolved share
+               with an explicitly empty activityType names no target, so
+               it does not prove anything was saved; report it honestly
+               instead of as success. */
+            if (shareResult && shareResult.activityType === "") {
+              return { status: "unconfirmed" };
+            }
+            return { status: "shared" };
+          }).catch(function (error) {
+            var temp = lastExportTemp;
+            lastExportTemp = null;
+            return deleteExportTemp(temp).then(function () {
+              var message = String((error && error.message) || error || "");
+              return { status: /cancel/i.test(message) ? "canceled" : "failed" };
+            });
+          });
+        }
+        if (hasDesktop) {
+          /* The desktop shell owns the Save-As dialog and the file write;
+             only its confirmed "saved" may be reported as success, and a
+             canceled dialog is reported as canceled, never exported. */
+          return Promise.resolve()
+            .then(function () {
+              return desktop.saveExport({ name: name, mime: mime, base64: base64 });
+            })
+            .then(function (desktopResult) {
+              var status = desktopResult && desktopResult.status;
+              if (status === "saved" || status === "canceled") {
+                return { status: status };
+              }
+              return { status: "failed" };
+            })
+            .catch(function () { return { status: "failed" }; });
+        }
+        try {
+          bridge.saveBase64(name, mime, base64);
+          return { status: "saving" };
+        } catch (error) {
+          return { status: "failed" };
+        }
+      }).catch(function () { return { status: "failed" }; });
+    }
+    if (env.ArjNative) {
+      /* Manual Android shell without a save bridge: a blob download
+         would vanish, so say so instead of faking success. */
+      return Promise.resolve({ status: "unavailable" });
+    }
+    try {
+      var url = env.URL.createObjectURL(blob);
+      var link = env.document.createElement("a");
+      link.href = url;
+      link.download = name;
+      env.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      env.setTimeout(function () { env.URL.revokeObjectURL(url); }, 4000);
+      return Promise.resolve({ status: "downloaded" });
+    } catch (error) {
+      return Promise.resolve({ status: "failed" });
+    }
   }
   function validateImportFile(file) {
     if (!isPlainObject(file)) return { ok: false, reason: "No file was selected." };
@@ -630,6 +938,8 @@
     MAX_PROJECTS: MAX_PROJECTS,
     MAX_IMPORT_BYTES: MAX_IMPORT_BYTES,
     MAX_IMPORT_SIDE: MAX_IMPORT_SIDE,
+    MAX_IMPORT_PIXELS: MAX_IMPORT_PIXELS,
+    MAX_DRAFT_BYTES: MAX_DRAFT_BYTES,
     MAX_EXPORT_PIXELS: MAX_EXPORT_PIXELS,
     HISTORY_LIMIT: HISTORY_LIMIT,
     TOOLS: TOOLS,
@@ -659,6 +969,7 @@
     sanitizeLayer: sanitizeLayer,
     createProject: createProject,
     sanitizeProject: sanitizeProject,
+    snapshotPixelLoss: snapshotPixelLoss,
     sanitizeProjectList: sanitizeProjectList,
     addLayer: addLayer,
     removeLayer: removeLayer,
@@ -677,8 +988,12 @@
     createHistory: createHistory,
     exportSize: exportSize,
     exportFileName: exportFileName,
+    saveExportBlob: saveExportBlob,
+    MAX_NATIVE_EXPORT_BYTES: MAX_NATIVE_EXPORT_BYTES,
     validateImportFile: validateImportFile,
     validateImportDimensions: validateImportDimensions,
+    imageHeaderDimensions: imageHeaderDimensions,
+    validateDraftSize: validateDraftSize,
     brushDynamics: brushDynamics,
     smoothPoint: smoothPoint,
     validateLicenseKey: validateLicenseKey,

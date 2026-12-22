@@ -84,7 +84,10 @@ test("rust core assets are wired into shell, cache, and packaging", () => {
   assert.ok(read("index.html").includes('src="rust-core.js"'));
   assert.ok(read("index.html").includes("'wasm-unsafe-eval'"));
   assert.ok(read("sw.js").includes('"rust-core.wasm"'));
-  assert.ok(read("desktop/package.json").includes('"../rust-core.wasm"'));
+  const desktop = JSON.parse(read("desktop/package.json"));
+  const fileSet = desktop.build.files.find((f) => f && typeof f === "object");
+  assert.ok(fileSet && fileSet.filter.includes("rust-core.wasm"),
+    "Windows asar includes rust-core.wasm at its root");
   assert.ok(read("mobile/scripts/stage-web.mjs").includes('"rust-core.wasm"'));
   assert.ok(fs.existsSync(path.join(root, "rust/src/lib.rs")));
   assert.ok(fs.statSync(path.join(root, "rust-core.wasm")).size < 64 * 1024);

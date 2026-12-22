@@ -5,3 +5,10 @@ desktop/dist/
 *.log
 .DS_Store
 rust/target/
+*.keystore
+*.jks
+key.properties
+.env
+.env.*
+*.apk
+*.aab

@@ -55,14 +55,20 @@
     }
   }
   function writeJSON(key, value) {
+    /* Success only after a read-back proves the exact bytes landed;
+       a write that silently did not stick must surface as a failure,
+       never as a saved artwork or a kept recovery draft. */
     try {
-      window.localStorage.setItem(key, JSON.stringify(value));
-      return true;
+      var serialized = JSON.stringify(value);
+      window.localStorage.setItem(key, serialized);
+      return window.localStorage.getItem(key) === serialized;
     } catch (error) { return false; }
   }
   function removeKey(key) {
-    try { window.localStorage.removeItem(key); return true; }
-    catch (error) { return false; }
+    try {
+      window.localStorage.removeItem(key);
+      return window.localStorage.getItem(key) === null;
+    } catch (error) { return false; }
   }
 
   /* ---------- State ---------- */
@@ -92,7 +98,8 @@
   var draftWarned = false;
   var current = null;               /* open project metadata */
   var layerCanvases = new Map();    /* layer id -> offscreen canvas */
-  var unreadableLayers = 0;
+  var unreadableLayers = new Set(); /* layer ids whose stored pixels failed to decode */
+  var loadingProject = false; /* adopt/restore in flight: edits must not race it */
   /* Encoded layer pixels, cached per canvas object. Serializing for
      history/drafts re-encodes only layers whose pixels changed, which
      keeps long sessions with many layers interactive. */
@@ -157,8 +164,35 @@
     }
     return current.layers[current.layers.length - 1];
   }
-  function persistSettings() { writeJSON(KEYS.settings, settings); }
+  function persistSettings() { return writeJSON(KEYS.settings, settings); }
   function persistProjects() { return writeJSON(KEYS.projects, projects); }
+  /* Reflect settings adopted from another tab without writing them back
+     (writing would bounce storage events between tabs). */
+  function syncSettingsUI() {
+    document.querySelectorAll(".tool-btn").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.tool === settings.tool));
+    });
+    var meta = TOOLS.find(function (t) { return t.id === settings.tool; });
+    $("active-tool-label").textContent = meta ? meta.label : settings.tool;
+    stage.style.cursor = settings.tool === "pan" ? "grab" : "crosshair";
+    $("brush-size").value = settings.brushSize;
+    $("brush-size-value").textContent = settings.brushSize + " px";
+    $("brush-opacity").value = Math.round(settings.brushOpacity * 100);
+    $("brush-opacity-value").textContent = Math.round(settings.brushOpacity * 100) + "%";
+    $("color-input").value = settings.color;
+    $("color-hex").textContent = settings.color;
+    document.querySelectorAll(".swatch").forEach(function (swatch) {
+      swatch.setAttribute("aria-pressed", String(swatch.dataset.color === settings.color));
+    });
+    $("symmetry-select").value =
+      Core.isValidSymmetry(settings.symmetry, entitlement.pro) ? settings.symmetry : "none";
+    $("shape-fill").checked = settings.shapeFill;
+    $("reduced-motion").checked = settings.reducedMotion;
+    document.body.classList.toggle("reduced-motion", settings.reducedMotion);
+    renderRecentColors();
+    renderSavedPalette();
+    updateBrushPreview();
+  }
   /* Multi-tab safety: another tab may have saved while this tab was open.
      Re-read the gallery before every mutation so this tab's stale in-memory
      list can never silently overwrite artworks saved elsewhere. */
@@ -171,7 +205,11 @@
   }
   window.addEventListener("storage", function (event) {
     if (event.key === KEYS.projects) {
-      projects = Core.sanitizeProjectList(readJSON(KEYS.projects, KEYS.projectsCorrupt));
+      var rawFromTab = readJSON(KEYS.projects, KEYS.projectsCorrupt);
+      /* Unreadable/absent storage must never wipe a gallery this tab can
+         see (same guard as refreshProjectsFromStorage). */
+      if (!Array.isArray(rawFromTab)) return;
+      projects = Core.sanitizeProjectList(rawFromTab);
       if (view === "gallery") renderGallery();
       toast("Your gallery was updated in another tab. The latest version is shown here.");
     } else if (event.key === KEYS.draft || event.key === KEYS.draftBackup) {
@@ -187,7 +225,19 @@
       }
     } else if (event.key === KEYS.entitlement) {
       entitlement = Core.sanitizeEntitlement(readJSON(KEYS.entitlement));
+      if (!entitlement.pro && settings.symmetry === "radial") {
+        settings.symmetry = "none";
+        $("symmetry-select").value = "none";
+        persistSettings();
+      }
       renderPro();
+      renderSavedPalette();
+    } else if (event.key === KEYS.settings) {
+      /* Another tab changed settings (including the saved palette).
+         Adopt them instead of letting this tab's next brush change
+         write its stale copy back over them. */
+      settings = Core.sanitizeSettings(readJSON(KEYS.settings));
+      syncSettingsUI();
     }
   });
 
@@ -231,10 +281,14 @@
   function closeSheet() { showView(sheetReturnView || "gallery"); }
   async function leaveEditor() {
     if (!dirty) { showView("gallery"); return true; }
+    var protectedByDraft = flushDraft();
     var leave = await askConfirm(
       "Leave without saving?",
-      "This artwork has unsaved changes. A recovery draft is kept on this device, " +
-      "but saving to your gallery is safer.",
+      protectedByDraft
+        ? "This artwork has unsaved changes. A recovery draft is kept on this device, " +
+          "but saving to your gallery is safer."
+        : "This artwork has unsaved changes and no recovery draft could be stored, " +
+          "so leaving now will lose them. Save or export it first to keep it safe.",
       "Leave anyway");
     if (leave) { showView("gallery"); return true; }
     return false;
@@ -360,6 +414,15 @@
       "Exported image files are not affected.", "Delete");
     if (!yes) return;
     refreshProjectsFromStorage();
+    var fresh = projects.find(function (p) { return p.id === id; });
+    if (!fresh) {
+      /* Another tab already deleted it; do not offer an undo that would
+         resurrect a copy that tab deliberately removed. */
+      renderGallery();
+      toast("That artwork was already deleted in another tab.");
+      return;
+    }
+    project = fresh; /* undo restores the latest version, not a stale copy */
     var index = projects.findIndex(function (p) { return p.id === id; });
     var previousProjects = projects.slice();
     projects = projects.filter(function (p) { return p.id !== id; });
@@ -371,7 +434,15 @@
     }
     renderGallery();
     toast("Deleted \"" + project.name + "\".", null, "Undo delete", function () {
-      if (projects.some(function (p) { return p.id === project.id; })) return;
+      /* Another tab may have saved meanwhile; never overwrite it, and
+         never restore past the gallery cap. */
+      refreshProjectsFromStorage();
+      if (projects.some(function (p) { return p.id === project.id; })) { renderGallery(); return; }
+      if (projects.length >= Core.MAX_PROJECTS) {
+        toast("Undo failed: your gallery is full. Delete a project first.", "error");
+        renderGallery();
+        return;
+      }
       var before = projects.slice();
       projects.splice(Math.min(Math.max(index, 0), projects.length), 0, project);
       if (!persistProjects()) {
@@ -395,20 +466,39 @@
       var c = blankLayerCanvas(project.width, project.height);
       if (!layer.data) { resolve(c); return; }
       var img = new Image();
-      img.onload = function () { c.getContext("2d").drawImage(img, 0, 0); resolve(c); };
-      img.onerror = function () { unreadableLayers += 1; resolve(c); };
+      img.onload = function () {
+        if (img.naturalWidth !== project.width || img.naturalHeight !== project.height) {
+          /* Stored pixels that do not match the canvas would be cropped
+             or padded silently, then re-saved that way. Treat them as
+             unreadable so save/draft protection below keeps the
+             original copy intact. */
+          unreadableLayers.add(layer.id);
+          resolve(c);
+          return;
+        }
+        c.getContext("2d").drawImage(img, 0, 0);
+        resolve(c);
+      };
+      img.onerror = function () { unreadableLayers.add(layer.id); resolve(c); };
       img.src = layer.data;
     });
   }
+  function hasUnreadableLayers() {
+    return !!current && current.layers.some(function (l) { return unreadableLayers.has(l.id); });
+  }
   async function adoptProject(project, isDirty) {
-    unreadableLayers = 0;
+    unreadableLayers = new Set();
     layerDataCache.clear();
+    loadingProject = true;
+    var generation = ++restoreGeneration;
     current = project;
     if (!current.activeLayerId) current.activeLayerId = current.layers[current.layers.length - 1].id;
     layerCanvases = new Map();
     for (var i = 0; i < current.layers.length; i += 1) {
       layerCanvases.set(current.layers[i].id, await loadLayerCanvas(current, current.layers[i]));
+      if (generation !== restoreGeneration) return; /* newer load owns the flag */
     }
+    loadingProject = false;
     canvas.width = current.width; canvas.height = current.height;
     preview.width = current.width; preview.height = current.height;
     stageInner.style.width = current.width + "px";
@@ -423,12 +513,14 @@
     composite();
     showView("editor");
     showHint();
-    if (unreadableLayers > 0) {
-      toast("Warning: " + unreadableLayers + " layer(s) could not be read and appear blank. " +
-        "Do not save over this artwork until you have checked it.", "error");
+    if (unreadableLayers.size > 0) {
+      toast("Warning: " + unreadableLayers.size + " layer(s) could not be read and appear blank. " +
+        "Saving and recovery drafts are paused for this artwork so the original " +
+        "copy is not overwritten; export it, or delete/clear the blank layer to continue.", "error");
     }
   }
   function openProject(id) {
+    refreshProjectsFromStorage(); /* never open (then re-save) a stale copy */
     var project = projects.find(function (p) { return p.id === id; });
     if (!project) { toast("That artwork could not be found."); return; }
     adoptProject(Core.sanitizeProject(JSON.parse(JSON.stringify(project))), false);
@@ -463,6 +555,16 @@
   }
   function saveProject() {
     if (!current) return false;
+    if (loadingProject) {
+      toast("This artwork is still loading. Wait a moment, then save again.", "error");
+      return false;
+    }
+    if (hasUnreadableLayers()) {
+      toast("Saving is paused: a layer could not be read and appears blank, and " +
+        "saving would overwrite the original copy. Export the artwork, or " +
+        "delete/clear the blank layer first.", "error");
+      return false;
+    }
     refreshProjectsFromStorage();
     var isNew = !projects.some(function (p) { return p.id === current.id; });
     if (isNew && projects.length >= Core.MAX_PROJECTS) {
@@ -470,22 +572,51 @@
         "Export this artwork, delete one you no longer need, then save again.", "error");
       return false;
     }
-    current.updatedAt = Date.now();
-    current.thumb = makeThumbnail();
-    var snapshot = Core.sanitizeProject(JSON.parse(serializeProject()));
+    var snapshot;
+    try {
+      current.updatedAt = Date.now();
+      current.thumb = makeThumbnail();
+      var rawSnapshot = JSON.parse(serializeProject());
+      snapshot = Core.sanitizeProject(rawSnapshot);
+      if (!snapshot) throw new Error("unreadable snapshot");
+      /* Sanitizing drops oversized layer pixels; storing that copy would
+         silently blank those layers behind a success toast. Refuse and
+         keep the artwork open and dirty instead. */
+      if (Core.snapshotPixelLoss(rawSnapshot, snapshot) > 0) {
+        toast("Saving stopped: this artwork is too large for device storage " +
+          "and saving it would blank a layer. Export it as PNG or JPG to keep it safe.", "error");
+        return false;
+      }
+    } catch (error) {
+      toast("Saving failed on this device. Your artwork is still open; " +
+        "export it as PNG or JPG to keep it safe.", "error");
+      return false;
+    }
     var index = projects.findIndex(function (p) { return p.id === snapshot.id; });
     var previousProjects = projects.slice();
     if (index >= 0) projects[index] = snapshot; else projects.unshift(snapshot);
     projects = Core.sanitizeProjectList(projects);
-    if (!persistProjects()) {
+    if (!projects.some(function (p) { return p.id === snapshot.id; }) ||
+        !persistProjects()) {
       projects = previousProjects;
       toast("Saving failed: device storage is full. Export this artwork, then free some space.", "error");
       return false;
     }
     current = Core.sanitizeProject(JSON.parse(JSON.stringify(snapshot)));
+    /* Re-read the recovery slots before clearing this artwork's draft so
+       a draft another tab stored meanwhile is not erased by this tab's
+       stale slot list. */
+    refreshDraftsFromStorage(current.id);
     drafts = drafts.filter(function (d) { return d.id !== current.id; });
-    persistDrafts();
+    var draftCleared = persistDrafts();
     setDirty(false);
+    if (!draftCleared) {
+      /* The gallery save is real, but a stale recovery draft may still be
+         on the device; say so instead of hiding it behind success. */
+      toast("Saved \"" + current.name + "\" to your gallery, but its old " +
+        "recovery draft could not be cleared. If it reappears, discard it.", "error");
+      return true;
+    }
     toast("Saved \"" + current.name + "\" to your gallery.", "success");
     return true;
   }
@@ -495,37 +626,98 @@
     if (value) scheduleDraft();
   }
   function persistDrafts() {
-    var ok = drafts[0] ? writeJSON(KEYS.draft, drafts[0]) : removeKey(KEYS.draft);
+    /* Backup slot first, main slot second. When a new draft shifts the
+       previous one from the main slot into the backup slot, the previous
+       draft is confirmed in its new home before its old home is
+       overwritten; a storage-full failure partway through can therefore
+       never destroy the only copy of a surviving draft. A duplicate
+       across both slots after a partial failure is harmless: loading
+       de-duplicates by artwork id. */
     var okBackup = drafts[1] ? writeJSON(KEYS.draftBackup, drafts[1]) : removeKey(KEYS.draftBackup);
+    var ok = drafts[0] ? writeJSON(KEYS.draft, drafts[0]) : removeKey(KEYS.draft);
     return ok && okBackup;
   }
+  /* Re-read the recovery slots before writing: another tab may have stored
+     or discarded a draft while this tab was editing, and writing this
+     tab's stale slot list would silently erase that draft. Stored drafts
+     for other artworks win; this artwork's slot is replaced by the fresh
+     snapshot below. Unreadable storage keeps the in-memory list. */
+  function refreshDraftsFromStorage(currentId) {
+    var stored = [];
+    var readable = true;
+    [KEYS.draft, KEYS.draftBackup].forEach(function (key) {
+      var rawText = null;
+      try { rawText = window.localStorage.getItem(key); } catch (error) { readable = false; }
+      if (!rawText) return;
+      var parsed = Core.sanitizeProject(readJSON(key, KEYS.draftCorrupt));
+      if (!parsed) { readable = false; return; }
+      if (parsed.id !== currentId &&
+          !stored.some(function (d) { return d.id === parsed.id; })) stored.push(parsed);
+    });
+    if (readable) drafts = stored;
+    return readable;
+  }
+  function warnDraftOnce(message) {
+    if (!draftWarned) { draftWarned = true; toast(message, "error"); }
+  }
+  /* Returns true only when a recovery draft for the open artwork is
+     confirmed stored, so leave/exit warnings never claim protection
+     that does not exist. */
   function writeDraft() {
-    if (!current || !dirty) return;
-    var snapshot = serializeProject();
-    if (!snapshot) return;
-    var parsed = Core.sanitizeProject(JSON.parse(snapshot));
-    if (!parsed) return;
+    if (!current || !dirty) return false;
+    if (loadingProject) return false; /* a settled edit will schedule a fresh draft */
+    if (hasUnreadableLayers()) {
+      warnDraftOnce("A layer could not be read, so no recovery draft was written: " +
+        "it would replace the original copy with a blank layer. Export the " +
+        "artwork, or delete/clear the blank layer.");
+      return false;
+    }
+    var parsed;
+    try {
+      var snapshot = serializeProject();
+      if (!snapshot) throw new Error("no snapshot");
+      /* Cap before touching either slot: an over-quota draft attempt
+         must never destroy the previous good draft, and the user must
+         hear that this artwork is not auto-protected. */
+      var draftSize = Core.validateDraftSize(snapshot.length);
+      if (!draftSize.ok) { warnDraftOnce(draftSize.reason); return false; }
+      var rawSnapshot = JSON.parse(snapshot);
+      parsed = Core.sanitizeProject(rawSnapshot);
+      if (!parsed) throw new Error("unreadable snapshot");
+      if (Core.snapshotPixelLoss(rawSnapshot, parsed) > 0) {
+        /* Never overwrite a good recovery draft with a blanked copy. */
+        warnDraftOnce("This artwork is too large for a recovery draft, so it " +
+          "cannot be auto-protected. Save or export it to keep it safe.");
+        return false;
+      }
+    } catch (error) {
+      warnDraftOnce("A recovery draft could not be prepared on this device. " +
+        "Save or export this artwork now to keep it safe.");
+      return false;
+    }
     parsed.updatedAt = Date.now();
-    var existing = drafts.findIndex(function (d) { return d.id === parsed.id; });
-    if (existing >= 0) {
-      drafts[existing] = parsed;
-    } else if (drafts.length < 2) {
-      drafts.push(parsed);
-    } else {
+    /* The gallery thumbnail is stale for a draft and only eats quota. */
+    parsed.thumb = null;
+    refreshDraftsFromStorage(parsed.id);
+    if (drafts.length >= 2) {
       /* Both recovery slots hold other artworks. Never silently overwrite
          one of them; tell the user this artwork needs a manual save. */
-      if (!draftWarned) {
-        draftWarned = true;
-        toast("Two recovered drafts are already waiting, so this artwork cannot be " +
-          "auto-protected. Save it to your gallery to keep it safe.", "error");
-      }
-      return;
+      warnDraftOnce("Two recovered drafts are already waiting, so this artwork cannot be " +
+        "auto-protected. Save it to your gallery to keep it safe.");
+      return false;
     }
-    if (!persistDrafts() && !draftWarned) {
-      draftWarned = true;
-      toast("Recovery draft could not be stored: device storage is full. " +
-        "Save or export this artwork now, then free some space.", "error");
+    /* persistDrafts writes the backup slot first, so shifting the other
+       artwork's draft there is confirmed before this draft takes the
+       main slot; a storage failure cannot erase either copy. */
+    drafts.unshift(parsed);
+    if (!persistDrafts()) {
+      drafts = drafts.filter(function (d) { return d.id !== parsed.id; });
+      warnDraftOnce("Recovery draft could not be stored: device storage is full. " +
+        "Save or export this artwork now, then free some space.");
+      return false;
     }
+    draftWarned = false; /* a later failure is a new episode: warn again */
+    return true;
   }
   function scheduleDraft() {
     if (draftTimer) window.clearTimeout(draftTimer);
@@ -536,7 +728,7 @@
   }
   function flushDraft() {
     if (draftTimer) { window.clearTimeout(draftTimer); draftTimer = null; }
-    writeDraft();
+    return writeDraft();
   }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") flushDraft();
@@ -549,16 +741,26 @@
     if (snapshot) history.push(snapshot);
     updateUndoButtons();
   }
+  var restoreGeneration = 0;
   async function restoreSnapshot(snapshot) {
     var project = Core.sanitizeProject(JSON.parse(snapshot));
     if (!project) return;
+    /* Rapid undo/redo: only the latest restore may land, otherwise an
+       older snapshot finishing last would silently win. */
+    var generation = ++restoreGeneration;
     var keepDirty = dirty;
-    unreadableLayers = 0;
+    /* unreadableLayers is deliberately not reset here: undoing back to a
+       snapshot whose blank layer re-encodes cleanly must not re-enable
+       saving over the original unreadable copy. hasUnreadableLayers
+       only counts ids still present in the layer list. */
+    loadingProject = true;
     current = project;
     layerCanvases = new Map();
     for (var i = 0; i < current.layers.length; i += 1) {
       layerCanvases.set(current.layers[i].id, await loadLayerCanvas(current, current.layers[i]));
+      if (generation !== restoreGeneration) return; /* newer restore owns the flag */
     }
+    loadingProject = false;
     $("project-name").value = current.name;
     renderLayers();
     composite();
@@ -762,8 +964,10 @@
       remove.setAttribute("aria-label", "Remove saved color " + color);
       remove.addEventListener("click", function () {
         settings.savedPalette = settings.savedPalette.filter(function (c) { return c !== color; });
-        persistSettings(); renderSavedPalette();
-        toast("Removed " + color + " from your saved palette.");
+        var removedStored = persistSettings(); renderSavedPalette();
+        toast(removedStored ? "Removed " + color + " from your saved palette."
+          : "That color could not be removed from storage; it may reappear next time.",
+          removedStored ? null : "error");
       });
       item.appendChild(swatch); item.appendChild(remove);
       holder.appendChild(item);
@@ -800,6 +1004,7 @@
       select.setAttribute("aria-label", "Select layer " + layer.name);
       select.setAttribute("aria-pressed", String(layer.id === current.activeLayerId));
       select.addEventListener("click", function () {
+        if (loadingProject) return;
         current.activeLayerId = layer.id;
         renderLayers();
       });
@@ -807,8 +1012,12 @@
       visibility.type = "button";
       visibility.setAttribute("aria-label", (layer.visible ? "Hide" : "Show") + " layer " + layer.name);
       visibility.addEventListener("click", function () {
+        if (loadingProject) return;
         layer.visible = !layer.visible;
-        composite(); renderLayers(); markChanged(false);
+        /* A history step like every other layer action: without one,
+           undoing the previous stroke would silently revert the
+           visibility change too, and redo would not bring it back. */
+        composite(); renderLayers(); markChanged(true);
       });
       top.appendChild(select); top.appendChild(visibility);
       row.appendChild(top);
@@ -819,10 +1028,13 @@
       opacity.value = Math.round(layer.opacity * 100);
       opacity.setAttribute("aria-label", "Opacity of layer " + layer.name);
       opacity.addEventListener("input", function () {
+        if (loadingProject) return;
         layer.opacity = Core.clamp(Number(opacity.value) / 100, 0.05, 1);
         composite();
       });
-      opacity.addEventListener("change", function () { markChanged(true); });
+      opacity.addEventListener("change", function () {
+        if (!loadingProject) markChanged(true);
+      });
       opacityRow.appendChild(opacity);
       row.appendChild(opacityRow);
 
@@ -857,6 +1069,7 @@
       current.height + " canvas) so drawing stays smooth and memory stays safe.";
   }
   function addLayerUI() {
+    if (loadingProject) return;
     if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
     var result = Core.addLayer(current.layers);
     if (!result) { toast(layerLimitMessage()); return; }
@@ -866,12 +1079,14 @@
     renderLayers(); composite(); markChanged(true);
   }
   function moveLayerUI(id, direction) {
+    if (loadingProject) return;
     var next = Core.moveLayer(current.layers, id, direction);
     if (!next) { toast(direction > 0 ? "That layer is already on top." : "That layer is already at the bottom."); return; }
     current.layers = next;
     renderLayers(); composite(); markChanged(true);
   }
   function duplicateLayerUI(id) {
+    if (loadingProject) return;
     if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
     var result = Core.duplicateLayer(current.layers, id);
     if (!result) { toast(layerLimitMessage()); return; }
@@ -884,19 +1099,48 @@
     renderLayers(); composite(); markChanged(true);
   }
   async function mergeLayerUI(id) {
+    if (loadingProject) return;
+    var removed = current.layers.find(function (l) { return l.id === id; });
     var result = Core.mergeLayerDown(current.layers, id);
     if (!result) { toast("The bottom layer cannot be merged down. Add a layer below it first."); return; }
+    if (removed && !removed.visible) {
+      /* Merging a hidden layer discards its pixels to keep the picture
+         unchanged; never do that silently. */
+      var discardHidden = await askConfirm("Merge a hidden layer?",
+        "\"" + removed.name + "\" is hidden. Merging it down will discard its " +
+        "artwork so the picture stays as it looks now. You can undo this.",
+        "Merge and discard");
+      if (!discardHidden) return;
+      if (loadingProject || !current.layers.some(function (l) { return l.id === id; })) return;
+      result = Core.mergeLayerDown(current.layers, id);
+      if (!result) return;
+      removed = current.layers.find(function (l) { return l.id === id; });
+    }
     var survivorCanvas = layerCanvases.get(result.survivor.id);
     var removedCanvas = layerCanvases.get(id);
-    var removed = current.layers.find(function (l) { return l.id === id; });
     if (survivorCanvas && removedCanvas && removed && removed.visible) {
       var sctx = survivorCanvas.getContext("2d");
+      if (result.survivor.opacity < 1) {
+        /* Bake the survivor's opacity into its pixels first. Otherwise
+           the merged layer would dim the upper artwork by the survivor's
+           opacity as well, changing the picture. Source-over alpha
+           compositing is associative, so this preserves the result. */
+        sctx.save();
+        sctx.globalCompositeOperation = "destination-in";
+        sctx.fillStyle = "rgba(0,0,0," + result.survivor.opacity + ")";
+        sctx.fillRect(0, 0, current.width, current.height);
+        sctx.restore();
+        result.survivor.opacity = 1;
+      }
       sctx.save();
       sctx.globalAlpha = removed.opacity;
       sctx.drawImage(removedCanvas, 0, 0);
       sctx.restore();
       invalidateLayerData(result.survivor.id);
     }
+    /* A visible layer merged into a hidden one must not vanish. */
+    result.survivor.visible = result.survivor.visible || Boolean(removed && removed.visible);
+    if (removed && !removed.visible) unreadableLayers.delete(id);
     current.layers = result.layers;
     layerCanvases.delete(id);
     current.activeLayerId = result.survivor.id;
@@ -904,6 +1148,7 @@
     toast("Merged into \"" + result.survivor.name + "\".");
   }
   async function deleteLayerUI(id) {
+    if (loadingProject) return;
     if (current.layers.length <= 1) { toast("An artwork needs at least one layer."); return; }
     var layer = current.layers.find(function (l) { return l.id === id; });
     var yes = await askConfirm("Delete this layer?",
@@ -915,6 +1160,7 @@
     current.layers = next;
     layerCanvases.delete(id);
     invalidateLayerData(id);
+    unreadableLayers.delete(id);
     if (current.activeLayerId === id) current.activeLayerId = next[next.length - 1].id;
     renderLayers(); composite(); markChanged(true);
   }
@@ -1142,7 +1388,7 @@
     }
   }
   stage.addEventListener("pointerdown", function (event) {
-    if (!current || view !== "editor") return;
+    if (!current || view !== "editor" || loadingProject) return;
     try { stage.setPointerCapture(event.pointerId); } catch (error) { /* synthetic or released pointer */ }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 2) {
@@ -1205,30 +1451,99 @@
   function importImage(file) {
     var check = Core.validateImportFile(file);
     if (!check.ok) { toast(check.reason, "error"); return; }
+    if (loadingProject) { toast("This artwork is still loading. Wait a moment, then import again.", "error"); return; }
     if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
-    var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function () {
-      URL.revokeObjectURL(url);
-      var dimensions = Core.validateImportDimensions(img.naturalWidth, img.naturalHeight);
+    /* The image loads asynchronously: remember exactly which artwork
+       (and which load generation) asked for it, so it can never land
+       on a different artwork opened meanwhile, or be overwritten by a
+       restore that started after the import. */
+    var targetProject = current;
+    var targetGeneration = restoreGeneration;
+    function stale() {
+      return current !== targetProject || restoreGeneration !== targetGeneration || loadingProject;
+    }
+    function finishImport(source, sourceWidth, sourceHeight) {
+      if (stale()) {
+        toast("Import canceled because the artwork changed while the image was loading. Nothing was added.", "error");
+        return;
+      }
+      if (current.layers.length >= layerLimit()) { toast(layerLimitMessage()); return; }
+      var dimensions = Core.validateImportDimensions(sourceWidth, sourceHeight);
       if (!dimensions.ok) { toast(dimensions.reason, "error"); return; }
-      var fit = Core.fitRect(img.naturalWidth, img.naturalHeight, current.width, current.height);
+      var fit = Core.fitRect(sourceWidth, sourceHeight, current.width, current.height);
       if (!fit) { toast("That image could not be placed on this canvas.", "error"); return; }
       var result = Core.addLayer(current.layers, "Imported image");
       if (!result) { toast(layerLimitMessage()); return; }
       current.layers = result.layers;
       var layerCanvas = blankLayerCanvas(current.width, current.height);
-      layerCanvas.getContext("2d").drawImage(img, fit.x, fit.y, fit.width, fit.height);
+      layerCanvas.getContext("2d").drawImage(source, fit.x, fit.y, fit.width, fit.height);
       layerCanvases.set(result.layer.id, layerCanvas);
       current.activeLayerId = result.layer.id;
       renderLayers(); composite(); markChanged(true);
       toast("Image imported on its own layer.", "success");
-    };
-    img.onerror = function () {
-      URL.revokeObjectURL(url);
-      toast("That image could not be read. Try a different file.");
-    };
-    img.src = url;
+    }
+    function decodeWithImage() {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        finishImport(img, img.naturalWidth, img.naturalHeight);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        toast("That image could not be read. Try a different file.");
+      };
+      img.src = url;
+    }
+    /* Guard on the header BEFORE any decode: a small compressed file
+       can declare enormous dimensions, and decoding first would
+       allocate the full bitmap before a size check could reject it.
+       The file itself is already capped at 25 MB, so reading its
+       bytes to parse the header is bounded. */
+    file.arrayBuffer().then(function (buffer) {
+      if (stale()) {
+        toast("Import canceled because the artwork changed while the image was loading. Nothing was added.", "error");
+        return;
+      }
+      var header = Core.imageHeaderDimensions(new Uint8Array(buffer));
+      if (!header) {
+        toast("That image could not be read. Try a different file.", "error");
+        return;
+      }
+      var dimensions = Core.validateImportDimensions(header.width, header.height);
+      if (!dimensions.ok) { toast(dimensions.reason, "error"); return; }
+      var fit = Core.fitRect(header.width, header.height,
+        targetProject.width, targetProject.height);
+      if (!fit) { toast("That image could not be placed on this canvas.", "error"); return; }
+      /* Decode downscaled to the placed size where supported, so a
+         large-but-allowed photo never materializes at full size.
+         Any failure falls back to a plain Image decode, which the
+         header guard above has already bounded. */
+      if (typeof createImageBitmap === "function") {
+        createImageBitmap(file, {
+          resizeWidth: Math.max(1, fit.width),
+          resizeHeight: Math.max(1, fit.height),
+          resizeQuality: "high",
+          imageOrientation: "from-image"
+        }).then(function (bitmap) {
+          /* A shell that ignored the resize/orientation options would
+             hand back a differently shaped bitmap; drawing it into
+             the fit rect would distort the photo, so fall back. */
+          if (Math.abs(bitmap.width - fit.width) > 1 ||
+              Math.abs(bitmap.height - fit.height) > 1) {
+            if (bitmap.close) bitmap.close();
+            decodeWithImage();
+            return;
+          }
+          finishImport(bitmap, header.width, header.height);
+          if (bitmap.close) bitmap.close();
+        }).catch(decodeWithImage);
+      } else {
+        decodeWithImage();
+      }
+    }).catch(function () {
+      toast("That image could not be read. Try a different file.", "error");
+    });
   }
   function buildExportCanvas(format, scale) {
     var size = Core.exportSize(current.width, current.height, scale, entitlement.pro);
@@ -1244,13 +1559,17 @@
       octx.fillStyle = paper === "transparent" ? "#101016" : paper;
       octx.fillRect(0, 0, size.width, size.height);
     }
-    current.layers.forEach(function (layer) {
-      if (!layer.visible) return;
+    for (var i = 0; i < current.layers.length; i += 1) {
+      var layer = current.layers[i];
+      if (!layer.visible) continue;
       var c = layerCanvases.get(layer.id);
-      if (!c) return;
+      /* A visible layer with no pixels ready (still loading, or a size
+         mismatch) must fail the export, never produce an incomplete
+         image behind a success message. */
+      if (!c || c.width !== current.width || c.height !== current.height) return null;
       octx.globalAlpha = layer.opacity;
       octx.drawImage(c, 0, 0, size.width, size.height);
-    });
+    }
     octx.globalAlpha = 1;
     return { canvas: out, size: size };
   }
@@ -1266,6 +1585,10 @@
     $("btn-export").disabled = !size;
   }
   function openExport() {
+    if (loadingProject) {
+      toast("This artwork is still loading. Wait a moment, then export again.", "error");
+      return;
+    }
     lastFocused = document.activeElement;
     $("export-dialog").hidden = false;
     updateExportSummary();
@@ -1275,7 +1598,9 @@
     $("export-dialog").hidden = true;
     if (lastFocused && lastFocused.focus) lastFocused.focus();
   }
+  var exportBusy = false;
   function runExport() {
+    if (exportBusy || loadingProject) return;
     var format = $("export-format").value;
     var scale = Number($("export-scale").value);
     var built = buildExportCanvas(format, scale);
@@ -1286,18 +1611,56 @@
       return;
     }
     var mime = format === "jpeg" ? "image/jpeg" : "image/png";
+    var name = Core.exportFileName(current.name, format, scale);
+    exportBusy = true;
+    $("btn-export").disabled = true;
     built.canvas.toBlob(function (blob) {
-      if (!blob) { $("export-message").textContent = "Export failed on this device. Try a smaller scale."; return; }
-      var url = URL.createObjectURL(blob);
-      var link = document.createElement("a");
-      link.href = url;
-      link.download = Core.exportFileName(current.name, format, scale);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      closeExport();
-      toast("Exported " + link.download + ".", "success");
+      if (!blob) {
+        exportBusy = false;
+        $("btn-export").disabled = false;
+        $("export-message").textContent = "Export failed on this device. Try a smaller scale.";
+        return;
+      }
+      /* Android WebView cannot download blob: URLs; Core.saveExportBlob
+         uses the native save/share path there and only reports success
+         after a real completion. Cancel and failure stay honest and the
+         dialog stays open so the user can retry. */
+      Core.saveExportBlob(blob, name, mime, window).then(function (result) {
+        exportBusy = false;
+        if (result.status === "saved") {
+          closeExport();
+          toast("Saved " + name + ".", "success");
+        } else if (result.status === "shared") {
+          closeExport();
+          toast("Sent " + name + " to the app you chose.", "success");
+        } else if (result.status === "downloaded") {
+          closeExport();
+          toast("Download started for " + name + ". Check your downloads to confirm it saved.");
+        } else if (result.status === "unconfirmed") {
+          $("btn-export").disabled = false;
+          $("export-message").textContent =
+            "The share sheet closed without confirming a save. Nothing was confirmed saved.";
+          toast("Share closed without confirming a save. Nothing was confirmed saved.");
+        } else if (result.status === "saving") {
+          closeExport();
+          toast("Choose where to save " + name + ".");
+        } else if (result.status === "canceled") {
+          $("btn-export").disabled = false;
+          $("export-message").textContent = "Export canceled. Nothing was saved.";
+          toast("Export canceled. Nothing was saved.");
+        } else if (result.status === "unavailable") {
+          $("btn-export").disabled = false;
+          $("export-message").textContent =
+            "Export saving is not available in this build. Your artwork is unchanged.";
+          toast("Export saving is not available in this build.", "error");
+        } else {
+          $("btn-export").disabled = false;
+          $("export-message").textContent = result.reason === "too-large"
+            ? "That export is too large to save on Android. Try a smaller scale."
+            : "Export failed on this device. Try a smaller scale.";
+          toast("Export failed. Nothing was saved.", "error");
+        }
+      });
     }, mime, 0.92);
   }
 
@@ -1391,8 +1754,21 @@
       adoptProject(project, true);
     });
     $("btn-restore-draft").addEventListener("click", async function () {
-      var restored = drafts[0];
-      if (!restored) return;
+      var shown = drafts[0];
+      if (!shown) return;
+      /* Re-read the slots: another tab may have updated or discarded
+         this draft since the banner was rendered. Restoring the stale
+         copy and saving it would overwrite the newer draft. */
+      refreshDraftsFromStorage(null);
+      var restored = drafts.find(function (d) { return d.id === shown.id; });
+      if (!restored || restored.updatedAt !== shown.updatedAt) {
+        renderGallery();
+        toast("That recovery draft changed in another tab. The latest version is shown here.", "error");
+        return;
+      }
+      /* Re-read the gallery first: backing up this tab's stale copy would
+         not protect a newer version saved in another tab. */
+      refreshProjectsFromStorage();
       var galleryVersion = projects.find(function (p) { return p.id === restored.id; });
       if (galleryVersion) {
         var proceed = await askConfirm("Restore over the gallery version?",
@@ -1402,7 +1778,8 @@
           "Restore draft");
         if (!proceed) return;
         refreshProjectsFromStorage();
-        if (projects.length >= Core.MAX_PROJECTS) {
+        galleryVersion = projects.find(function (p) { return p.id === restored.id; });
+        if (galleryVersion && projects.length >= Core.MAX_PROJECTS) {
           var withoutRoom = await askConfirm("No room for a backup copy",
             "Your gallery is full, so no backup copy of the gallery version can " +
             "be kept. Restore the draft anyway? Saving it will replace the " +
@@ -1410,7 +1787,7 @@
             "Restore without backup");
           if (!withoutRoom) return;
         }
-        if (projects.length < Core.MAX_PROJECTS) {
+        if (galleryVersion && projects.length < Core.MAX_PROJECTS) {
           var backup = Core.sanitizeProject(JSON.parse(JSON.stringify(galleryVersion)));
           backup.id = Core.makeId("project");
           backup.name = Core.sanitizeName(galleryVersion.name + " (backup before restore)");
@@ -1441,6 +1818,15 @@
         "\"" + target.name + "\" (" + target.width + " x " + target.height + ") will be " +
         "permanently removed from this device.", "Discard draft");
       if (!yes) return;
+      /* Re-read the slots before writing, so discarding cannot erase a
+         draft another tab stored while the confirm was open, and a
+         draft already discarded there is not resurrected. */
+      refreshDraftsFromStorage(null);
+      if (!drafts.some(function (d) { return d.id === target.id; })) {
+        renderGallery();
+        toast("That draft was already discarded in another tab.");
+        return;
+      }
       var beforeDiscard = drafts.slice();
       drafts = drafts.filter(function (d) { return d.id !== target.id; });
       if (!persistDrafts()) {
@@ -1490,8 +1876,10 @@
         toast("Your saved palette holds 24 colors. Remove one before adding another."); return;
       }
       settings.savedPalette = settings.savedPalette.concat([settings.color]);
-      persistSettings(); renderSavedPalette();
-      toast("Saved " + settings.color + " to your palette.");
+      var paletteStored = persistSettings(); renderSavedPalette();
+      toast(paletteStored ? "Saved " + settings.color + " to your palette."
+        : "That color could not be stored on this device; storage may be full.",
+        paletteStored ? null : "error");
     });
     $("symmetry-select").addEventListener("change", function (event) {
       var mode = event.target.value;
@@ -1514,6 +1902,7 @@
     });
     $("btn-add-layer").addEventListener("click", addLayerUI);
     $("btn-clear-layer").addEventListener("click", async function () {
+      if (loadingProject) return;
       var layer = activeLayer();
       var yes = await askConfirm("Clear this layer?",
         "All artwork on \"" + layer.name + "\" will be removed. You can undo this.", "Clear layer");
@@ -1522,6 +1911,8 @@
       if (target) {
         target.getContext("2d").clearRect(0, 0, current.width, current.height);
         invalidateLayerData(layer.id);
+        /* Clearing is the explicit way to retire an unreadable layer. */
+        unreadableLayers.delete(layer.id);
       }
       composite();
       markChanged(true);
@@ -1561,8 +1952,14 @@
         "Pro features will lock again here. Your license key remains valid and can be re-entered.",
         "Deactivate");
       if (!yes) return;
+      var previousEntitlement = entitlement;
       entitlement = { pro: false, key: null, activatedAt: null };
-      removeKey(KEYS.entitlement);
+      if (!removeKey(KEYS.entitlement)) {
+        entitlement = previousEntitlement;
+        $("license-message").textContent =
+          "Deactivating failed: device storage could not be updated. Pro is still active.";
+        return;
+      }
       if (settings.symmetry === "radial") {
         settings.symmetry = "none";
         $("symmetry-select").value = "none";
@@ -1641,7 +2038,7 @@
   var NAME = "ARJO Canvas", RED_DOMINANT = true;
   var open = false, settle = null, backdropEl = null, lastFocus = null;
 
-  function warning() { try { return (dirty ? "This artwork has unsaved changes. A recovery draft is kept on this device, but saving to your gallery is safer." : null) || null; } catch (e) { return null; } }
+  function warning() { try { if (!dirty) return null; return flushDraft() ? "This artwork has unsaved changes. A recovery draft is kept on this device, but saving to your gallery is safer." : "This artwork has unsaved changes and no recovery draft could be stored, so exiting now will lose them. Save or export it first to keep it safe."; } catch (e) { return "This artwork has unsaved changes that could not be protected. Save or export it first to keep it safe."; } }
   function flush() { try { flushDraft(); } catch (e) { /* best effort before exit */ } }
   function closeDialog(result) {
     if (!open) return;

@@ -5,7 +5,7 @@
   "use strict";
   var sections = [
     { heading: "Back button and exiting", paragraphs: ["Back inside the app returns to the previous screen or closes the open dialog immediately. If a form has unsaved changes, or an operation is running, Back first asks whether to discard or keep editing. On the main (root) screen, the Android Back button and closing the desktop window ask Stay or Exit before the app closes, with a clear warning when unsaved work or a running operation would be lost."] },
-    { heading: "Download", paragraphs: ["Current version: 1.0.2 (2026-12-17)", "Official downloads: GitHub Releases: https://github.com/ARJ-CODEX/arjo-canvas/releases (tag v1.0.2)", "Version 1.0.2 is a native Android release by A.R.J. Download ARJO-Canvas-1.0.2-android.apk from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.", "Verify before installing", "Download only from the official GitHub Releases page above. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS published with this release before installing; checksum verification does not replace code signing. No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete. See CHANGELOG.md for version history and update notes. Back up or export your data before updating when the app provides an export option."] },
+    { heading: "Download", paragraphs: ["Current version: 1.0.3 (2026-12-22)", "Official downloads: GitHub Releases: https://github.com/ARJ-CODEX/arjo-canvas/releases (tag v1.0.3)", "Version 1.0.3 is a native Android release by A.R.J. Download ARJO-Canvas-1.0.3-android.apk from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.", "Verify before installing", "Download only from the official GitHub Releases page above. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS published with this release before installing; checksum verification does not replace code signing. No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete. See CHANGELOG.md for version history and update notes. Back up or export your data before updating when the app provides an export option."] },
     {
       heading: "Getting started",
       paragraphs: [
@@ -36,7 +36,7 @@
       heading: "Layers",
       paragraphs: [
         "Layers stack from bottom to top; the top layer is drawn last. Use Add layer to create one, the arrows to reorder, the eye to show or hide, and the slider to set layer opacity.",
-        "Copy duplicates a layer with its artwork. Merge down combines a layer into the one below it. Delete removes a layer; the last remaining layer cannot be deleted. Every layer action can be undone."
+        "Copy duplicates a layer with its artwork. Merge down combines a layer into the one below it without changing how the picture looks; merging a hidden layer asks first, because its artwork would be discarded to keep the picture unchanged. Delete removes a layer; the last remaining layer cannot be deleted. Every layer action can be undone, including showing and hiding a layer."
       ]
     },
     {
@@ -50,20 +50,20 @@
       heading: "Saving, drafts, and your gallery",
       paragraphs: [
         "Choose Save to store the artwork in your gallery on this device. A gold dot beside the name means there are unsaved changes.",
-        "While you draw, ARJO Canvas quietly keeps a recovery draft on the device. If the app is closed or the device restarts before you save, the gallery shows the draft name, size, layer count, and time, and offers to restore or discard it. Up to two recovered drafts are kept, so starting another artwork never silently overwrites a recovered one. If a restored draft also exists in your gallery, a backup copy of the gallery version is kept first when space allows. If storage is full and a draft cannot be stored, the app warns you immediately.",
-        "In the gallery you can open, duplicate, or delete projects. Deleting always asks first and can be undone from the message that follows. A full gallery never deletes an older artwork to make room."
+        "While you draw, ARJO Canvas quietly keeps a recovery draft on the device. If the app is closed or the device restarts before you save, the gallery shows the draft name, size, layer count, and time, and offers to restore or discard it. Up to two recovered drafts are kept, so starting another artwork never silently overwrites a recovered one. If a restored draft also exists in your gallery, a backup copy of the gallery version is kept first when space allows. If storage is full, the artwork is too large for a draft, or a draft cannot be stored for any other reason, the app warns you instead of pretending you are protected.",
+        "In the gallery you can open, duplicate, or delete projects. Deleting always asks first and can be undone from the message that follows. A full gallery never deletes an older artwork to make room. If a stored layer cannot be read and appears blank, saving and recovery drafts pause for that artwork so the original copy is not overwritten; export it, or delete or clear the blank layer to continue."
       ]
     },
     {
       heading: "Importing an image",
       paragraphs: [
-        "In the Studio panel, choose Import image and pick a PNG, JPG, WebP, or GIF up to 25 MB and at most 8192 pixels per side. The image is placed, fitted to the canvas, on its own new layer so you can draw over or under it. Importing can be undone."
+        "In the Studio panel, choose Import image and pick a PNG, JPG, WebP, or GIF up to 25 MB, at most 8192 pixels per side and 33 megapixels in total. The image is placed, fitted to the canvas, on its own new layer so you can draw over or under it. Importing can be undone."
       ]
     },
     {
       heading: "Exporting",
       paragraphs: [
-        "Choose Export, then a format and scale. PNG keeps transparency; JPG produces a smaller file and fills transparent areas with the paper color. Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro, including 4x for every built-in canvas preset. Extremely large canvases may have a scale refused when the result would exceed device memory; a smaller scale still works."
+        "Choose Export, then a format and scale. PNG keeps transparency; JPG produces a smaller file and fills transparent areas with the paper color. Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro, including 4x for every built-in canvas preset. Extremely large canvases may have a scale refused when the result would exceed device memory; a smaller scale still works. On Android the system save/share sheet opens so you can save the image or send it to another app; canceling it saves nothing, and the app says so; if the sheet closes without confirming a save, the app says that too. On Windows a Save dialog asks where the file goes, and canceling it saves nothing."
       ]
     },
     {
@@ -113,7 +113,7 @@
     {
       heading: "About",
       paragraphs: [
-        "ARJO Canvas 1.0.2. Copyright A.R.J. All rights reserved. Official channel: github.com/ARJ-CODEX."
+        "ARJO Canvas 1.0.3. Copyright A.R.J. All rights reserved. Official channel: github.com/ARJ-CODEX."
       ]
     },
     { heading: "Bug reports and contributor credit", paragraphs: ["A person who submits a valid bug report that A.R.J verifies may opt in to public credit as a development contributor. With explicit consent, the chosen display name and GitHub profile may be listed in CONTRIBUTORS.md and linked from the README or guide.", "Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit.", "Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See CONTRIBUTING.md for the reporting and opt-in process."] }

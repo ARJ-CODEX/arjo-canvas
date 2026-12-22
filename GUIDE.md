@@ -8,11 +8,11 @@ app from the Guide button.
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.2 (2026-12-17)
+**Current version:** 1.0.3 (2026-12-22)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.2`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.3`)
 
-Version 1.0.2 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.2-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.0.3 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.3-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -55,9 +55,11 @@ Layers stack from bottom to top; the top layer is drawn last. Use **Add
 layer** to create one (up to 24 on every built-in canvas size; fewer on
 oversized canvases so memory stays safe), the arrows to reorder, the eye to show or
 hide, and the slider to set layer opacity. **Copy** duplicates a layer with
-its artwork. **Merge** combines a layer into the one below it. **Delete**
+its artwork. **Merge** combines a layer into the one below it without
+changing how the picture looks; merging a hidden layer asks first, because
+its artwork would be discarded to keep the picture unchanged. **Delete**
 removes a layer; the last remaining layer cannot be deleted. Every layer
-action can be undone.
+action can be undone, including showing and hiding a layer.
 
 ## Symmetry and assists
 
@@ -78,12 +80,15 @@ gallery, restoring keeps a backup copy of the gallery version first when
 space allows. If device storage is full and a draft cannot be stored, the
 app warns you immediately so you can save or export. Drafts never leave the
 device. In the gallery you can open, duplicate, or delete projects; deleting
-always asks first and can be undone from the message that follows.
+always asks first and can be undone from the message that follows. If a
+stored layer cannot be read and appears blank, saving and recovery drafts
+pause for that artwork so the original copy is not overwritten; export it,
+or delete or clear the blank layer to continue.
 
 ## Importing an image
 
 In the Studio panel, choose **Import image** and pick a PNG, JPG, WebP, or
-GIF up to 25 MB and at most 8192 pixels per side. The image is placed,
+GIF up to 25 MB, at most 8192 pixels per side and 33 megapixels in total. The image is placed,
 fitted to the canvas, on its own new layer so you can draw over or under
 it. Importing can be undone like any other action.
 
@@ -95,7 +100,9 @@ Scales of 0.5x, 1x, and 2x are free; 3x and 4x are part of Pro, including
 4x for every built-in canvas preset. Extremely large custom canvases may
 have a scale refused when the result would exceed what the device can hold
 in memory; the export dialog explains this and a smaller scale still works.
-On Windows you choose where the exported file is saved.
+On Windows you choose where the exported file is saved. On Android the
+system save/share sheet opens so you can save the image or send it to
+another app; canceling it saves nothing, and the app says so. If the sheet closes without confirming a save, the app says that too, and canceling the Windows Save dialog also saves nothing.
 
 ## Keyboard shortcuts (Windows)
 
@@ -165,7 +172,7 @@ button alternatives.
 
 ## About
 
-ARJO Canvas 1.0.2. Copyright A.R.J. All rights reserved. Official channel:
+ARJO Canvas 1.0.3. Copyright A.R.J. All rights reserved. Official channel:
 https://github.com/ARJ-CODEX
 
 ## Bug reports and contributor credit

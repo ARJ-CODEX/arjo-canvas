@@ -19,6 +19,11 @@
     }
     return {
       floodFill: function (pixels, width, height, startX, startY, fill, tolerance) {
+        if (!Number.isInteger(width) || !Number.isInteger(height) ||
+            width <= 0 || height <= 0 || !Number.isFinite(startX) ||
+            !Number.isFinite(startY) || !fill) {
+          throw new Error("Rust core rejected the fill.");
+        }
         var len = width * height * 4;
         var ptr = ex.alloc_u8(len);
         if (!ptr) throw new Error("Rust core allocation failed.");
@@ -28,7 +33,13 @@
             Math.floor(startX), Math.floor(startY),
             fill.r & 0xff, fill.g & 0xff, fill.b & 0xff, fill.a & 0xff,
             tolerance & 0xff);
-          if (changed === 0xffffffff) throw new Error("Rust core rejected the fill.");
+          /* Validate before copying back: an impossible result must
+             leave the caller's pixels untouched so the JavaScript
+             fallback in core.js runs on the original buffer, not on a
+             half-filled one. */
+          if (changed === 0xffffffff || changed > width * height) {
+            throw new Error("Rust core rejected the fill.");
+          }
           pixels.set(new Uint8Array(ex.memory.buffer, ptr, len));
           return changed;
         } finally {

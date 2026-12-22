@@ -2,7 +2,7 @@
 /* ARJO Canvas Windows desktop shell by A.R.J.
    Secure Electron configuration: sandboxed renderer, context isolation,
    no Node access, no remote content, least-privilege preload bridge. */
-const { app, BrowserWindow, shell, session, dialog } = require("electron");
+const { app, BrowserWindow, shell, session, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
@@ -48,6 +48,46 @@ function isAllowedNavigation(url) {
     const indexUrl = pathToFileURL(path.join(appRoot(), "index.html")).toString();
     return url === indexUrl || url.startsWith(`${indexUrl}#`);
   } catch { return false; }
+}
+/* Export save: the renderer sends only a plain file name, a PNG/JPEG mime
+   type, and base64 bytes. Anything else is refused before a dialog opens,
+   so a compromised renderer cannot turn this into a general file write. */
+const MAX_EXPORT_BYTES = 36 * 1024 * 1024;
+function validateSaveExportRequest(request) {
+  if (!request || typeof request !== "object") return null;
+  const { name, mime, base64 } = request;
+  if (typeof name !== "string" || name.length > 120 ||
+      /[\\/:*?"<>|\u0000-\u001f]/.test(name) ||
+      name !== path.basename(name)) return null;
+  const ext = path.extname(name).toLowerCase();
+  if ((ext !== ".png" && ext !== ".jpg") ||
+      (ext === ".png" && mime !== "image/png") ||
+      (ext === ".jpg" && mime !== "image/jpeg")) return null;
+  if (typeof base64 !== "string" || base64.length === 0 ||
+      base64.length > Math.ceil(MAX_EXPORT_BYTES / 3) * 4 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
+  const bytes = Buffer.from(base64, "base64");
+  if (bytes.length === 0 || bytes.length > MAX_EXPORT_BYTES) return null;
+  return { name, ext, bytes };
+}
+async function handleSaveExport(event, request) {
+  const senderUrl = event && event.senderFrame && event.senderFrame.url;
+  if (!senderUrl || !isAllowedNavigation(senderUrl)) return { status: "failed" };
+  const valid = validateSaveExportRequest(request);
+  if (!valid) return { status: "failed" };
+  try {
+    const choice = await dialog.showSaveDialog(mainWindow, {
+      title: "Save ARJO Canvas export",
+      defaultPath: valid.name,
+      filters: [{ name: valid.ext === ".png" ? "PNG image" : "JPEG image",
+        extensions: [valid.ext.slice(1)] }]
+    });
+    if (choice.canceled || !choice.filePath) return { status: "canceled" };
+    await fs.promises.writeFile(choice.filePath, valid.bytes);
+    return { status: "saved" };
+  } catch {
+    return { status: "failed" };
+  }
 }
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -124,12 +164,15 @@ if (!singleInstance) {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.on("will-download", (_event, item) => {
-      // Let the user choose where every result is saved.
+      // Fallback only: exports use the save-export IPC below, whose
+      // dialog cancel/write outcome is reported back to the renderer.
+      // A plain download click could never prove the file was saved.
       item.setSaveDialogOptions({
         title: "Save ARJO Canvas result",
         defaultPath: item.getFilename()
       });
     });
+    ipcMain.handle("arjo-canvas:save-export", handleSaveExport);
     createWindow();
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -151,4 +194,5 @@ app.on("window-all-closed", () => {
 });
 process.on("SIGTERM", () => { stopChildProcesses(); app.quit(); });
 process.on("SIGINT", () => { stopChildProcesses(); app.quit(); });
-module.exports = { isAllowedNavigation, trackChildProcess, stopChildProcesses };
+module.exports = { isAllowedNavigation, trackChildProcess, stopChildProcesses,
+  validateSaveExportRequest };

@@ -489,7 +489,7 @@ test("draft safety, delete undo, and quota warnings are wired", () => {
   const html = read("index.html");
   assert.ok(html.includes("draft-details") && html.includes("draft-thumb"));
   const sw = read("sw.js");
-  assert.ok(sw.includes("arjo-canvas-shell-v5"));
+  assert.ok(sw.includes("arjo-canvas-shell-v7"));
   assert.ok(sw.includes("Stale-while-revalidate"));
   const css = read("style.css");
   assert.ok(css.includes("font-size: 0.85rem"), "readable tool labels");
