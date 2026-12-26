@@ -5,7 +5,7 @@
   "use strict";
   var sections = [
     { heading: "Back button and exiting", paragraphs: ["Back inside the app returns to the previous screen or closes the open dialog immediately. If a form has unsaved changes, or an operation is running, Back first asks whether to discard or keep editing. On the main (root) screen, the Android Back button and closing the desktop window ask Stay or Exit before the app closes, with a clear warning when unsaved work or a running operation would be lost."] },
-    { heading: "Download", paragraphs: ["Current version: 1.0.3 (2026-12-22)", "Official downloads: GitHub Releases: https://github.com/ARJ-CODEX/arjo-canvas/releases (tag v1.0.3)", "Version 1.0.3 is a native Android release by A.R.J. Download ARJO-Canvas-1.0.3-android.apk from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.", "Verify before installing", "Download only from the official GitHub Releases page above. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS published with this release before installing; checksum verification does not replace code signing. No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete. See CHANGELOG.md for version history and update notes. Back up or export your data before updating when the app provides an export option."] },
+    { heading: "Download", paragraphs: ["Current version: 1.0.4 (2026-12-26)", "Official downloads: GitHub Releases: https://github.com/ARJ-CODEX/arjo-canvas/releases (tag v1.0.4)", "Version 1.0.4 is a native Android release by A.R.J. Download ARJO-Canvas-1.0.4-android.apk from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.", "Verify before installing", "Download only from the official GitHub Releases page above. Verify the SHA-256 checksum of every downloaded asset against SHA256SUMS published with this release before installing; checksum verification does not replace code signing. No Pro checkout is configured in this release, and no payment is taken in the app. To support A.R.J, use the coffee (donate) icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete. See CHANGELOG.md for version history and update notes. Back up or export your data before updating when the app provides an export option."] },
     {
       heading: "Getting started",
       paragraphs: [
@@ -85,7 +85,7 @@
       heading: "Pro",
       paragraphs: [
         "The free version is complete for everyday drawing: every brush, layers, four-way symmetry, shapes, fill, import, gallery, and export up to 2x. Pro adds radial symmetry, 3x and 4x export, a saved custom palette of up to 24 colors.",
-        "Payment is never taken inside the app. If you received a license key from A.R.J through the official channel at github.com/ARJ-CODEX, enter it on the Pro page to activate it on this device."
+        "No Pro checkout is configured and payment is never taken inside the app. If you received a license key from A.R.J through official channels, enter it on the Pro page to activate it on this device. To support A.R.J, use the coffee (donate) icon in the menu or at the bottom of the app, which opens the official donate page: https://arj-donate.pages.dev. Only trust donation details on that official page."
       ]
     },
     {
@@ -113,7 +113,7 @@
     {
       heading: "About",
       paragraphs: [
-        "ARJO Canvas 1.0.3. Copyright A.R.J. All rights reserved. Official channel: github.com/ARJ-CODEX."
+        "ARJO Canvas 1.0.4. Copyright A.R.J. All rights reserved. Official channel: github.com/ARJ-CODEX."
       ]
     },
     { heading: "Bug reports and contributor credit", paragraphs: ["A person who submits a valid bug report that A.R.J verifies may opt in to public credit as a development contributor. With explicit consent, the chosen display name and GitHub profile may be listed in CONTRIBUTORS.md and linked from the README or guide.", "Credit is never added without both verification and consent. Reporters may remain anonymous or use a pseudonym. Do not include passwords, API keys, private files, personal data, or unredacted security details in a public report. Duplicate, spam, self-promotional, abusive, or unverifiable reports are not eligible for credit.", "Contributor credit is recognition only. It does not transfer ownership, copyright, licensing rights, payment rights, or project decision authority. A.R.J remains the owner of this app. A credited contributor may request correction or removal of their public credit. See CONTRIBUTING.md for the reporting and opt-in process."] }

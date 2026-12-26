@@ -4,7 +4,7 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "1.0.3";
+  var VERSION = "1.0.4";
   var MAX_LAYERS = 24;
   var MAX_PROJECTS = 60;
   var MAX_CANVAS_SIDE = 4096;

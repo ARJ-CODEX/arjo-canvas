@@ -197,11 +197,11 @@ test("Android workflow: density icons, synced version, unmasked release failure"
     fs.writeFileSync(gradle,
       "android { defaultConfig { versionCode 1\n versionName \"1.0\" } }\n");
     execFileSync(process.execPath,
-      [path.join(root, "mobile/scripts/apply-android-version.mjs"), gradle, "1.0.3"],
+      [path.join(root, "mobile/scripts/apply-android-version.mjs"), gradle, "1.0.4"],
       { encoding: "utf8" });
     const patched = fs.readFileSync(gradle, "utf8");
-    assert.match(patched, /versionCode 10003/);
-    assert.match(patched, /versionName "1\.0\.3"/);
+    assert.match(patched, /versionCode 10004/);
+    assert.match(patched, /versionName "1\.0\.4"/);
     assert.throws(() => execFileSync(process.execPath,
       [path.join(root, "mobile/scripts/apply-android-version.mjs"), gradle, "1.0"],
       { encoding: "utf8", stdio: "pipe" }), "neighbor: malformed version is refused");

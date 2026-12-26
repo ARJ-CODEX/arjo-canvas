@@ -338,7 +338,7 @@ test("no competitor, company, or creator names in visible content", () => {
 test("only A.R.J credit and the official channel URL appear", () => {
   const html = read("index.html");
   const urls = html.match(/https?:\/\/[^\s"']+/g) || [];
-  for (const url of urls) assert.ok(url.startsWith("https://github.com/ARJ-CODEX"), url);
+  for (const url of urls) assert.ok(url.startsWith("https://github.com/ARJ-CODEX") || url.startsWith("https://arj-apps.pages.dev") || url.startsWith("https://arj-donate.pages.dev"), url);
   assert.ok(read("LICENSE").includes("A.R.J Proprietary License"));
   assert.ok(read("LICENSE").includes("All rights reserved"));
   assert.ok(!/MIT License/.test(read("LICENSE")));
@@ -352,7 +352,7 @@ test("no external resources, fonts, or trackers", () => {
     const content = read(file);
     assert.ok(!/@import|fonts\.googleapis|cdn\.|googleapis|analytics|gtag/i.test(content), file);
     const external = (content.match(/https?:\/\/[^\s"')]+/g) || [])
-      .filter((url) => url.includes("://") && !url.startsWith("https://github.com/ARJ-CODEX"));
+      .filter((url) => url.includes("://") && !url.startsWith("https://github.com/ARJ-CODEX") && !url.startsWith("https://arj-apps.pages.dev") && !url.startsWith("https://arj-donate.pages.dev"));
     assert.deepEqual(external, [], `${file} external URLs`);
   }
   assert.ok(read("style.css").includes("system-ui"));
@@ -489,7 +489,7 @@ test("draft safety, delete undo, and quota warnings are wired", () => {
   const html = read("index.html");
   assert.ok(html.includes("draft-details") && html.includes("draft-thumb"));
   const sw = read("sw.js");
-  assert.ok(sw.includes("arjo-canvas-shell-v7"));
+  assert.ok(sw.includes("arjo-canvas-shell-v9"));
   assert.ok(sw.includes("Stale-while-revalidate"));
   const css = read("style.css");
   assert.ok(css.includes("font-size: 0.85rem"), "readable tool labels");

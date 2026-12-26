@@ -13,17 +13,17 @@ Official channel: https://github.com/ARJ-CODEX
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.3 (2026-12-22)
+**Current version:** 1.0.4 (2026-12-26)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.3`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.4`)
 
-Version 1.0.3 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.3-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.0.4 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.4-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
 - Download only from the official GitHub Releases page above.
 - Verify the SHA-256 checksum of every downloaded asset against `SHA256SUMS` published with this release before installing or running it; checksum verification does not replace code signing.
-- No Pro checkout, sponsor link, crypto gateway, or wallet address is configured in this release, and no payment is taken in the app. The free version is complete.
+- No Pro checkout is configured in this release, and no payment is taken in the app. To support A.R.J, use the coffee (donate) icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
 - See [CHANGELOG.md](CHANGELOG.md) for version history and update notes. Back up or export your data before updating when the app provides an export option.
 <!-- download-status:end -->
 
@@ -67,9 +67,11 @@ Back inside ARJO Canvas works immediately: it closes the open panel, sheet, or v
 
 The free version is genuinely complete for everyday drawing. **Pro** adds
 radial 8-way symmetry, 3x and 4x export, and a saved custom palette of up
-to 24 colors. Payment is never taken inside the app, and the app never asks for card or
-wallet details. If you received a license key from A.R.J through the
-official channel above, enter it on the Pro page to activate it on a device.
+to 24 colors. No Pro checkout is configured: payment is never taken inside
+the app, and the app never asks for card or wallet details. If you received
+a license key from A.R.J through official channels, enter it on the Pro page
+to activate it on a device. To support A.R.J, use the coffee (donate) icon
+in the app or the official donate page: https://arj-donate.pages.dev.
 
 ## Privacy and data safety
 

@@ -11,7 +11,7 @@ const files = [
   "index.html", "style.css", "core.js", "rust-core.js", "rust-core.wasm", "guide.js", "app.js", "locale-en.js", "sw.js",
   "manifest.webmanifest", "icon.svg", "icon-48.png", "icon-72.png",
   "icon-96.png", "icon-144.png", "icon-192.png", "icon-512.png",
-  "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico",
+  "icon-maskable-512.png", "apple-touch-icon.png", "favicon.ico", "arj-home.webp", "arj-donate.webp",
   "LICENSE", "GUIDE.md"
 ];
 fs.rmSync(www, { recursive: true, force: true });

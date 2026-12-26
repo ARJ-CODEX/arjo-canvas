@@ -558,3 +558,57 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] {
   direction: ltr; text-align: left;
   font-variant-numeric: lining-nums tabular-nums;
 }
+
+/* A.R.J links: GitHub, apps home, donate */
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:46px;height:46px;flex:none;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#f6d365;background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);transition:transform .18s cubic-bezier(.22,.9,.28,1);text-decoration:none}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links a:focus-visible{outline:2px solid #f6d365;outline-offset:2px}
+.arj-links svg{width:25px;height:25px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+/* Reserved bottom strip: shell is 100dvh, the active view (gallery /
+   sheet scroller, or editor toolbar+stage+inspector+mobile bar) ends
+   above the pill strip, so the pill never covers text, cards or canvas
+   controls and nothing covers the pill. */
+:root{--arj-strip:calc(106px + env(safe-area-inset-bottom))}
+.arj-footer{position:static;transform:none;flex:none;align-self:center;margin:8px auto calc(10px + env(safe-area-inset-bottom));padding:8px 12px;border:1px solid rgba(232,183,58,.35);border-radius:999px;background:rgba(13,13,18,.9);box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.arj-copy{margin:5px 0 0;text-align:center;color:#aa9c78;font-size:12.5px;letter-spacing:.4px}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none;}}
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;padding-bottom:0}
+#app{flex:1;min-height:0;display:flex;flex-direction:column}
+.view{flex:1;min-height:0}
+.editor{height:auto}
+.topbar{flex:none}
+.gallery-main,.sheet-main{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth}
+.inspector{display:flex;flex-direction:column}
+.inspector>*{flex:none}
+.arj-menu-foot{margin-top:auto;padding-top:14px;border-top:1px solid rgba(232,183,58,.3)}
+.modal-backdrop{bottom:var(--arj-strip)}
+.modal{max-height:calc(100dvh - var(--arj-strip) - 36px);overflow-y:auto}
+.toast{bottom:calc(var(--arj-strip) + 12px)!important}
+@media(max-width:860px){
+  .inspector{background:#17101a;bottom:var(--arj-strip);max-height:calc(100dvh - var(--arj-strip) - 12px)}
+}
+/* Fade-only view entry: a translateY entry would slide the view's bottom
+   edge into the reserved pill strip for a few frames. */
+@keyframes view-in{from{opacity:0}to{opacity:1}}
+
+/* A.R.J footer form (user law: no floating pill, attached bottom bar only).
+   Full-width panel bar pinned to the very bottom of the reserved strip:
+   top border only, no radius, no shadow, no margin gap. The three 46px
+   circular icons stay centred with the (c) A.R.J line below them, and the
+   content scroller ends above the bar, so nothing overlaps either way. */
+.arj-footer{position:relative;left:auto;right:auto;bottom:auto;transform:none;flex:0 0 auto;align-self:stretch;width:100%;max-width:none;margin:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid rgba(232,183,58,.35);border-radius:0;background:var(--panel,#14141c);box-shadow:none;box-sizing:border-box;z-index:auto}
+.arj-footer .arj-copy{margin:4px 0 0;line-height:1.2}
+:root{--arj-strip:calc(82px + env(safe-area-inset-bottom,0px))}
+
+/* menu-open one-set (2026-12-26): editor/inspector panel open hides bar (menu set in inspector), strip reclaimed there */
+body:has(#view-editor:not([hidden])){--arj-strip:0px}
+body:has(#view-editor:not([hidden])) .arj-footer{display:none}
+body:has(.modal-backdrop:not([hidden])) .arj-footer{visibility:hidden}
+.arj-menu-foot .arj-copy{margin:4px 0 0;text-align:center}
+
+/* menu-open one-set (2026-12-26): toast clears inspector icon set on phones */
+@media(max-width:860px){body:has(#view-editor:not([hidden])) .toast{bottom:calc(132px + env(safe-area-inset-bottom,0px))!important}}

@@ -1,6 +1,6 @@
 {
   "name": "arjo-canvas-desktop",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "ARJO Canvas Windows installer and portable app by A.R.J. Offline drawing and design.",
   "main": "main.js",
@@ -46,6 +46,8 @@
           "icon-96.png",
           "icon-144.png",
           "icon-192.png",
+          "arj-home.webp",
+          "arj-donate.webp",
           "icon-512.png",
           "icon-maskable-512.png",
           "apple-touch-icon.png",

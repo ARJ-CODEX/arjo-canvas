@@ -1,0 +1,15 @@
+{
+	"appId": "com.arj.arjocanvas",
+	"appName": "ARJO Canvas",
+	"webDir": "www",
+	"backgroundColor": "#8f021c",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": false
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	}
+}

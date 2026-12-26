@@ -7,6 +7,10 @@ Keep a Changelog, and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-26
+
+- Added the A.R.J link icons (GitHub, apps home, and coffee donate) in the app. No Pro checkout is configured in this release, and no payment is taken in the app; to support A.R.J, use the coffee (donate) icon in the app or the official donate page: https://arj-donate.pages.dev. The free version is complete.
+
 ## [1.0.3] - 2026-12-22
 
 - Windows packaging fix: the desktop build now copies the shared app files from the repository root into the root of the packaged archive (an electron-builder FileSet) instead of listing them as `../` glob patterns, which matched nothing inside the desktop folder and could ship a packaged app without its interface. The package also now includes every icon the web manifest references.
