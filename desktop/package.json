@@ -1,6 +1,6 @@
 {
   "name": "arjo-canvas-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "ARJO Canvas Windows installer and portable app by A.R.J. Offline drawing and design.",
   "main": "main.js",

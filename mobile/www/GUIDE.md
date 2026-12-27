@@ -8,11 +8,11 @@ app from the Guide button.
 <!-- download-status:start -->
 ## Download
 
-**Current version:** 1.0.4 (2026-12-26)
+**Current version:** 1.0.5 (2026-12-27)
 
-**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.4`)
+**Official downloads:** [GitHub Releases](https://github.com/ARJ-CODEX/arjo-canvas/releases) (tag `v1.0.5`)
 
-Version 1.0.4 is a native Android release by A.R.J. Download `ARJO-Canvas-1.0.4-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
+Version 1.0.5 is a native Android release. Download `ARJO-Canvas-1.0.5-android.apk` from the official GitHub Releases page above; it is signed with the A.R.J Android release key. There is no Web/PWA release.
 
 ### Verify before installing
 
@@ -175,7 +175,7 @@ button alternatives.
 
 ## About
 
-ARJO Canvas 1.0.4. Copyright A.R.J. All rights reserved. Official channel:
+ARJO Canvas 1.0.5. Copyright A.R.J. All rights reserved. Official channel:
 https://github.com/ARJ-CODEX
 
 ## Bug reports and contributor credit
