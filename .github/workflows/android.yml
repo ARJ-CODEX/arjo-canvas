@@ -33,7 +33,9 @@ jobs:
         run: node --test tests/*.test.mjs
       - name: Create Android project
         working-directory: mobile
-        run: npx cap add android && npx cap sync android
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
       - name: Apply Android icons and version
         working-directory: mobile
         run: |
