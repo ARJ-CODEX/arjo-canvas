@@ -23,16 +23,22 @@ android {
         }
     }
     signingConfigs {
-        arjRelease {
-            storeFile file(System.getenv("ARJ_KEYSTORE"))
-            storePassword System.getenv("ARJ_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ARJ_KEY_ALIAS")
-            keyPassword System.getenv("ARJ_KEYSTORE_PASSWORD")
+        // Only wire the A.R.J release key when its environment is present;
+        // debug/test builds must not evaluate file(null) at configuration time.
+        if (System.getenv("ARJ_KEYSTORE")) {
+            arjRelease {
+                storeFile file(System.getenv("ARJ_KEYSTORE"))
+                storePassword System.getenv("ARJ_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ARJ_KEY_ALIAS")
+                keyPassword System.getenv("ARJ_KEYSTORE_PASSWORD")
+            }
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.arjRelease
+            if (System.getenv("ARJ_KEYSTORE")) {
+                signingConfig signingConfigs.arjRelease
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
